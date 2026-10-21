@@ -23,7 +23,7 @@ async function copyText(text) {
   }
 }
 
-// TEST
+// TEST!!
 
 copyButton.addEventListener("click", async () => {
   const success = await copyText(textToCopy);
