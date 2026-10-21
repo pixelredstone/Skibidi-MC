@@ -24,7 +24,7 @@ async function copyText(text) {
 }
 
 
-// psuh
+// push
 
 
 copyButton.addEventListener("click", async () => {
