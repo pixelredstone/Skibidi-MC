@@ -24,7 +24,7 @@ async function copyText(text) {
 }
 
 
-// TEST!!
+// psuh
 
 
 copyButton.addEventListener("click", async () => {
