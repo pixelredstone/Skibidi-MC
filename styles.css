@@ -29,7 +29,15 @@ body {
     text-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
 }
 
-button {
+#discord-btn {
+    margin-bottom: 24px;
+}
+
+button,
+.link-button {
+    display: inline-block;
+    text-decoration: none;
+    font-family: inherit;
     padding: 16px 32px;
     font-size: 1.5rem;
     font-weight: 600;
@@ -47,10 +55,12 @@ button {
     transition: background 0.2s ease, transform 0.15s ease;
 }
 
-button:hover {
+button:hover,
+.link-button:hover {
     background: rgba(255, 255, 255, 0.3);
 }
 
-button:active {
+button:active,
+.link-button:active {
     transform: scale(0.96);
 }
