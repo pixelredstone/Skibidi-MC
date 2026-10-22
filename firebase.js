@@ -1,7 +1,7 @@
 // Shared Firebase setup used by announcements.js, forums.js and accounts.js.
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getFirestore } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { getAuth } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
 // These values are public by design; Firestore rules are what protect your data.
 const firebaseConfig = {
@@ -19,11 +19,32 @@ export const db = getFirestore(app);
 export const auth = getAuth(app);
 
 // ---------- Member accounts ----------
-// Members sign up with a username; Firebase Auth gets a placeholder email built from it.
-// The admin signs in with a real email, so any signed-in user whose email is NOT on this
-// domain is treated as the admin in the UI. (Firestore rules are the real protection.)
+// !! Put your admin login email here (lowercase). Only this account sees the admin tools. !!
+export const ADMIN_EMAIL = "CHANGE_ME@example.com";
+
+// Members who skip the optional email get a placeholder address built from their username.
 export const USER_EMAIL_DOMAIN = "users.skibidimc.invalid";
 export const usernameToEmail = (username) => `${username.toLowerCase()}@${USER_EMAIL_DOMAIN}`;
-export const isMemberUser = (user) => !!user && !!user.email && user.email.endsWith("@" + USER_EMAIL_DOMAIN);
-export const isAdminUser = (user) => !!user && !isMemberUser(user);
-export const usernameOf = (user) => user.email.split("@")[0];
+
+export const isAdminUser = (user) =>
+  !!user && !!user.email && user.email.toLowerCase() === ADMIN_EMAIL.toLowerCase();
+export const isMemberUser = (user) => !!user && !isAdminUser(user);
+
+// The username lives in the account's displayName (placeholder accounts also encode it in the email).
+export function usernameOf(user) {
+  if (!user) return "";
+  if (user.displayName) return user.displayName;
+  const [local, domain] = (user.email || "").split("@");
+  return domain === USER_EMAIL_DOMAIN ? local : "";
+}
+
+// Like onAuthStateChanged, but also fires when accounts.js calls notifyUserChanged()
+// (e.g. right after a new member's username has been saved).
+const userListeners = new Set();
+export function onUserChanged(callback) {
+  userListeners.add(callback);
+  return onAuthStateChanged(auth, callback);
+}
+export function notifyUserChanged() {
+  userListeners.forEach((cb) => cb(auth.currentUser));
+}

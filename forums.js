@@ -16,8 +16,7 @@ import {
   onSnapshot,
   serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { db, auth, isAdminUser, isMemberUser, usernameOf } from "./firebase.js";
+import { db, isAdminUser, isMemberUser, usernameOf, onUserChanged } from "./firebase.js";
 
 const CATEGORIES = [
   { id: "general", name: "General", desc: "Talk about anything Skibidi MC." },
@@ -421,7 +420,7 @@ function route() {
 window.addEventListener("hashchange", route);
 
 // Show/hide Delete buttons for the admin, and lock the name field for members.
-onAuthStateChanged(auth, (user) => {
+onUserChanged((user) => {
   currentUser = user;
   loggedIn = isAdminUser(user);
   nameFields.forEach((fn) => fn());

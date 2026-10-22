@@ -520,3 +520,14 @@ body.has-banner .account-corner {
     opacity: 0.75;
     cursor: not-allowed;
 }
+
+.text-btn[hidden] {
+    display: none;
+}
+
+.account-hint {
+    margin: 0;
+    font-size: 0.85rem;
+    opacity: 0.9;
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
+}

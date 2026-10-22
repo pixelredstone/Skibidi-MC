@@ -52,11 +52,14 @@
 
             <form id="account-form" hidden>
                 <h2 id="account-title">Log in</h2>
-                <input id="account-username" type="text" placeholder="Username" autocomplete="username" minlength="3" maxlength="20" pattern="[A-Za-z0-9_]+" title="Letters, numbers, and underscores" required />
+                <input id="account-username" type="text" placeholder="Username or email" autocomplete="username" maxlength="60" required />
+                <input id="account-email" type="email" placeholder="Email" autocomplete="email" maxlength="100" hidden />
                 <input id="account-password" type="password" placeholder="Password" autocomplete="current-password" minlength="6" required />
+                <p id="account-hint" class="account-hint" hidden></p>
                 <div class="admin-actions">
                     <button id="account-submit" class="small-btn" type="submit">Log in</button>
                 </div>
+                <button id="account-forgot" class="text-btn" type="button">Forgot password?</button>
                 <button id="account-switch" class="text-btn" type="button">Need an account? Sign up</button>
                 <p id="account-status" class="admin-status"></p>
             </form>
