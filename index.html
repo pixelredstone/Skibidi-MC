@@ -43,7 +43,27 @@
             <p id="admin-status" class="admin-status"></p>
         </div>
 
+        <div class="account-corner">
+            <div id="account-bar" hidden>
+                <span>Signed in as <strong id="account-name"></strong></span>
+                <button id="account-logout" class="small-btn" type="button">Log out</button>
+            </div>
+            <button id="account-toggle" class="small-btn" type="button">Log in / Sign up</button>
+
+            <form id="account-form" hidden>
+                <h2 id="account-title">Log in</h2>
+                <input id="account-username" type="text" placeholder="Username" autocomplete="username" minlength="3" maxlength="20" pattern="[A-Za-z0-9_]+" title="Letters, numbers, and underscores" required />
+                <input id="account-password" type="password" placeholder="Password" autocomplete="current-password" minlength="6" required />
+                <div class="admin-actions">
+                    <button id="account-submit" class="small-btn" type="submit">Log in</button>
+                </div>
+                <button id="account-switch" class="text-btn" type="button">Need an account? Sign up</button>
+                <p id="account-status" class="admin-status"></p>
+            </form>
+        </div>
+
         <script src="script.js"></script>
         <script type="module" src="announcements.js"></script>
+        <script type="module" src="accounts.js"></script>
     </body>
 </html>

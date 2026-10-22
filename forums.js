@@ -17,7 +17,7 @@ import {
   serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { db, auth } from "./firebase.js";
+import { db, auth, isAdminUser, isMemberUser, usernameOf } from "./firebase.js";
 
 const CATEGORIES = [
   { id: "general", name: "General", desc: "Talk about anything Skibidi MC." },
@@ -32,7 +32,9 @@ const view = document.getElementById("forum-view");
 const heading = document.getElementById("forum-heading");
 const crumbsEl = document.getElementById("crumbs");
 
-let loggedIn = false; // true when the admin is signed in (shows Delete buttons)
+let loggedIn = false; // true when the ADMIN is signed in (shows Delete buttons)
+let currentUser = null; // any signed-in user (admin or member)
+const nameFields = new Set(); // functions that sync name inputs with the signed-in member
 let redraw = () => {};
 let unsubs = [];
 
@@ -110,6 +112,7 @@ async function deleteThread(id) {
 // Builds a post form. onSubmit({ name, title?, text }) must return a promise.
 function buildForm({ withTitle, button, textPlaceholder, onSubmit }) {
   const wrap = el("div");
+  const notice = el("p", "forum-status", "Log in or sign up (top right) to post.");
   const form = el("form", "forum-form");
   form.autocomplete = "off";
 
@@ -119,6 +122,24 @@ function buildForm({ withTitle, button, textPlaceholder, onSubmit }) {
   name.maxLength = 24;
   name.required = true;
   name.value = getSavedName();
+
+  // Members post under their account username (locked); the admin can type any name.
+  const applyAccount = () => {
+    // Only signed-in users (members or the admin) can post.
+    form.hidden = !currentUser;
+    notice.hidden = !!currentUser;
+    if (isMemberUser(currentUser)) {
+      name.value = usernameOf(currentUser);
+      name.readOnly = true;
+      name.title = "Posting as your account username";
+    } else if (name.readOnly) {
+      name.readOnly = false;
+      name.value = getSavedName();
+      name.title = "";
+    }
+  };
+  applyAccount();
+  nameFields.add(applyAccount);
 
   let title = null;
   if (withTitle) {
@@ -143,11 +164,15 @@ function buildForm({ withTitle, button, textPlaceholder, onSubmit }) {
   form.append(text, btn);
 
   const status = el("p", "forum-status");
-  wrap.append(form, status);
+  wrap.append(form, notice, status);
 
   let lastPost = 0;
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
+    if (!currentUser) {
+      status.textContent = "You need to log in to post.";
+      return;
+    }
     const values = {
       name: name.value.trim().slice(0, 24),
       text: text.value.trim().slice(0, 2000),
@@ -165,7 +190,7 @@ function buildForm({ withTitle, button, textPlaceholder, onSubmit }) {
     try {
       await onSubmit(values);
       lastPost = Date.now();
-      saveName(values.name);
+      if (!isMemberUser(currentUser)) saveName(values.name);
       text.value = "";
       if (title) title.value = "";
       status.textContent = "";
@@ -377,6 +402,7 @@ function showThread(id) {
 function route() {
   unsubs.forEach((u) => u());
   unsubs = [];
+  nameFields.clear();
   redraw = () => {};
 
   const parts = location.hash.replace(/^#\/?/, "").split("/");
@@ -394,9 +420,11 @@ function route() {
 
 window.addEventListener("hashchange", route);
 
-// Show/hide Delete buttons when the admin logs in or out.
+// Show/hide Delete buttons for the admin, and lock the name field for members.
 onAuthStateChanged(auth, (user) => {
-  loggedIn = !!user;
+  currentUser = user;
+  loggedIn = isAdminUser(user);
+  nameFields.forEach((fn) => fn());
   redraw();
 });
 

@@ -11,7 +11,7 @@ import {
   signOut,
   onAuthStateChanged,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { db, auth } from "./firebase.js";
+import { db, auth, isAdminUser } from "./firebase.js";
 
 const announcementRef = doc(db, "site", "announcement");
 
@@ -69,7 +69,7 @@ loginForm.addEventListener("submit", async (e) => {
 logoutBtn.addEventListener("click", () => signOut(auth));
 
 onAuthStateChanged(auth, (user) => {
-  const loggedIn = !!user;
+  const loggedIn = isAdminUser(user);
   adminPanel.hidden = !loggedIn;
   loginForm.hidden = true;
   adminToggle.hidden = loggedIn;
