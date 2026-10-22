@@ -20,7 +20,7 @@ export const auth = getAuth(app);
 
 // ---------- Member accounts ----------
 // !! Put your admin login email here (lowercase). Only this account sees the admin tools. !!
-export const ADMIN_EMAIL = "CHANGE_ME@example.com";
+export const ADMIN_EMAIL = "thusgappy@gmail.com";
 
 // Members who skip the optional email get a placeholder address built from their username.
 export const USER_EMAIL_DOMAIN = "users.skibidimc.invalid";
