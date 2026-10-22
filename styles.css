@@ -119,7 +119,7 @@ button:active,
     align-items: center;
     justify-content: center;
     gap: 16px;
-    padding: 12px 56px 12px 24px;
+    padding: 12px 24px;
     color: #ffffff;
     font-weight: 600;
     background: rgba(15, 15, 20, 0.78);
@@ -133,23 +133,6 @@ button:active,
 
 .announcement[hidden] {
     display: none;
-}
-
-.banner-close {
-    position: absolute;
-    right: 12px;
-    top: 50%;
-    transform: translateY(-50%);
-    padding: 0;
-    width: 32px;
-    height: 32px;
-    font-size: 1.4rem;
-    line-height: 1;
-    border-radius: 50%;
-}
-
-.banner-close:active {
-    transform: translateY(-50%) scale(0.92);
 }
 
 /* ---------- Admin (hidden corner) ---------- */

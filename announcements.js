@@ -17,7 +17,6 @@ const announcementRef = doc(db, "site", "announcement");
 
 const banner = document.getElementById("announcement-banner");
 const bannerText = document.getElementById("announcement-text");
-const bannerClose = document.getElementById("announcement-close");
 
 const adminToggle = document.getElementById("admin-toggle");
 const loginForm = document.getElementById("login-form");
@@ -33,19 +32,11 @@ const adminStatus = document.getElementById("admin-status");
 let currentText = "";
 
 // ---------- Banner (everyone) ----------
-function dismissedText() {
-  try {
-    return localStorage.getItem("dismissedAnnouncement");
-  } catch (e) {
-    return null;
-  }
-}
-
 onSnapshot(
   announcementRef,
   (snap) => {
     currentText = snap.exists() ? snap.data().text || "" : "";
-    if (currentText && dismissedText() !== currentText) {
+    if (currentText) {
       bannerText.textContent = currentText; // textContent => safe from HTML injection
       banner.hidden = false;
       document.body.classList.add("has-banner");
@@ -56,16 +47,6 @@ onSnapshot(
   },
   (err) => console.error(err)
 );
-
-bannerClose.addEventListener("click", () => {
-  banner.hidden = true;
-  document.body.classList.remove("has-banner");
-  try {
-    localStorage.setItem("dismissedAnnouncement", currentText);
-  } catch (e) {
-    /* ignore */
-  }
-});
 
 // ---------- Admin login ----------
 adminToggle.addEventListener("click", () => {
