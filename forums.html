@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Forums - Skibidi MC</title>
+        <link rel="icon" href="favicon.ico" />
+        <link rel="stylesheet" href="styles.css" />
+    </head>
+    <body class="forum-page">
+        <div id="announcement-banner" class="announcement" role="status" hidden>
+            <span id="announcement-text"></span>
+            <button id="announcement-close" class="banner-close" type="button" aria-label="Dismiss announcement">&times;</button>
+        </div>
+
+        <main class="forum-wrap">
+            <nav id="crumbs" class="crumbs" aria-label="Breadcrumb"></nav>
+            <h1 id="forum-heading" class="forum-heading">Forums</h1>
+            <div id="forum-view"></div>
+        </main>
+
+        <div class="admin-corner">
+            <button id="admin-toggle" class="admin-link" type="button" aria-label="Admin login">&middot;</button>
+
+            <form id="login-form" hidden>
+                <input id="login-email" type="email" placeholder="Admin email" autocomplete="username" required />
+                <input id="login-password" type="password" placeholder="Password" autocomplete="current-password" required />
+                <button class="small-btn" type="submit">Log in</button>
+            </form>
+
+            <div id="admin-panel" hidden>
+                <textarea id="admin-text" placeholder="Announcement text (max 300 characters)" maxlength="300" rows="3"></textarea>
+                <div class="admin-actions">
+                    <button id="admin-publish" class="small-btn" type="button">Publish</button>
+                    <button id="admin-clear" class="small-btn" type="button">Remove banner</button>
+                    <button id="admin-logout" class="small-btn" type="button">Log out</button>
+                </div>
+            </div>
+
+            <p id="admin-status" class="admin-status"></p>
+        </div>
+
+        <script type="module" src="forums.js"></script>
+        <script type="module" src="announcements.js"></script>
+    </body>
+</html>
