@@ -44,16 +44,20 @@ body.has-banner .hero {
     text-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
 }
 
-/* ---------- Side panel (Discord + Forums) ---------- */
+/* ---------- Bottom panel (Discord + Forums) ---------- */
 .side-panel {
     position: fixed;
-    left: 16px;
-    top: 50%;
-    transform: translateY(-50%);
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
     z-index: 50;
     display: flex;
-    flex-direction: column;
+    flex-direction: row;
+    justify-content: center;
+    flex-wrap: wrap;
     gap: 12px;
+    width: max-content;
+    max-width: calc(100vw - 24px);
     padding: 16px;
     border-radius: 24px;
     background: rgba(255, 255, 255, 0.18);
@@ -71,20 +75,6 @@ body.has-banner .hero {
     text-align: center;
 }
 
-/* On narrow screens the panel becomes a bar along the bottom. */
-@media (max-width: 900px) {
-    .side-panel {
-        top: auto;
-        bottom: 12px;
-        left: 12px;
-        right: 12px;
-        transform: none;
-        flex-direction: row;
-        justify-content: center;
-        flex-wrap: wrap;
-        padding: 12px;
-    }
-}
 
 button,
 .link-button {
