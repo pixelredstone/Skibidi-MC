@@ -2,7 +2,7 @@
 const copyButton = document.getElementById("btn");
 
 // Change this to whatever text you want to copy.
-const textToCopy = "play.skibidmc.org";
+const textToCopy = "play.skibidimc.org";
 
 async function copyText(text) {
   try {
