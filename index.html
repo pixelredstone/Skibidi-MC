@@ -33,8 +33,8 @@
             <ul id="comment-list" class="comment-list"></ul>
         </section>
 
-        <footer class="admin">
-            <button id="admin-toggle" class="admin-link" type="button">Admin</button>
+        <div class="admin-corner">
+            <button id="admin-toggle" class="admin-link" type="button" aria-label="Admin login">&middot;</button>
 
             <form id="login-form" hidden>
                 <input id="login-email" type="email" placeholder="Admin email" autocomplete="username" required />
@@ -51,8 +51,8 @@
                 </div>
             </div>
 
-            <p id="admin-status" class="comment-status"></p>
-        </footer>
+            <p id="admin-status" class="admin-status"></p>
+        </div>
 
         <script src="script.js"></script>
         <script type="module" src="comments.js"></script>
