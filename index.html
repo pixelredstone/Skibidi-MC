@@ -2,14 +2,33 @@
 <html lang="en">
     <head>
         <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>Skibidi MC</title>
 		<link rel="icon" href="favicon.ico" />
         <link rel="stylesheet" href="styles.css" />
     </head>
     <body>
-        <a id="discord-btn" class="link-button" href="https://discord.gg/SHN9REN8QU" target="_blank" rel="noopener noreferrer">Join our Discord</a>
-        <h1 id="greeting">Hello! Welcome to Skibidi MC</h1>
-        <button id="btn">Copy Server Address</button>
+        <section class="hero">
+            <a id="discord-btn" class="link-button" href="https://discord.gg/SHN9REN8QU" target="_blank" rel="noopener noreferrer">Join our Discord</a>
+            <h1 id="greeting">Hello! Welcome to Skibidi MC</h1>
+            <button id="btn">Copy Server Address</button>
+            <div class="scroll-hint">Scroll down for comments &#8595;</div>
+        </section>
+
+        <section id="comments" class="comments">
+            <h2>Comments</h2>
+
+            <form id="comment-form" autocomplete="off">
+                <input id="comment-name" type="text" placeholder="Your name" maxlength="24" required />
+                <textarea id="comment-text" placeholder="Write a comment..." maxlength="500" rows="3" required></textarea>
+                <button id="comment-submit" type="submit">Post</button>
+            </form>
+            <p id="comment-status" class="comment-status"></p>
+
+            <ul id="comment-list" class="comment-list"></ul>
+        </section>
+
         <script src="script.js"></script>
+        <script type="module" src="comments.js"></script>
     </body>
 </html>
