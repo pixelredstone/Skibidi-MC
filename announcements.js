@@ -1,4 +1,6 @@
-// Announcement banner (visible to everyone) + admin login (only admin can edit it).
+// Announcement banner (visible to everyone).
+// The admin logs in through the normal account login (using their email) and then gets
+// an editor panel here. The panel can be minimized into a small button.
 import {
   doc,
   onSnapshot,
@@ -6,11 +8,7 @@ import {
   deleteDoc,
   serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import {
-  signInWithEmailAndPassword,
-  signOut,
-  onAuthStateChanged,
-} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { db, auth, isAdminUser } from "./firebase.js";
 
 const announcementRef = doc(db, "site", "announcement");
@@ -18,15 +16,12 @@ const announcementRef = doc(db, "site", "announcement");
 const banner = document.getElementById("announcement-banner");
 const bannerText = document.getElementById("announcement-text");
 
-const adminToggle = document.getElementById("admin-toggle");
-const loginForm = document.getElementById("login-form");
-const loginEmail = document.getElementById("login-email");
-const loginPassword = document.getElementById("login-password");
 const adminPanel = document.getElementById("admin-panel");
+const adminMinimize = document.getElementById("admin-minimize");
+const adminExpand = document.getElementById("admin-minimized");
 const adminText = document.getElementById("admin-text");
 const publishBtn = document.getElementById("admin-publish");
 const clearBtn = document.getElementById("admin-clear");
-const logoutBtn = document.getElementById("admin-logout");
 const adminStatus = document.getElementById("admin-status");
 
 let currentText = "";
@@ -56,39 +51,55 @@ onSnapshot(
   (err) => console.error(err)
 );
 
-// ---------- Admin login ----------
-adminToggle.addEventListener("click", () => {
-  loginForm.hidden = !loginForm.hidden;
-  if (!loginForm.hidden) loginEmail.focus();
-});
-
-loginForm.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  setStatus("");
+// ---------- Editor panel (admin only, minimizable) ----------
+function loadMinimized() {
   try {
-    await signInWithEmailAndPassword(auth, loginEmail.value.trim(), loginPassword.value);
-    loginPassword.value = "";
-  } catch (err) {
-    console.error(err);
-    setStatus("Login failed. Check your email and password.");
+    return localStorage.getItem("adminPanelMinimized") === "1";
+  } catch (e) {
+    return false;
   }
+}
+
+function saveMinimized(value) {
+  try {
+    localStorage.setItem("adminPanelMinimized", value ? "1" : "0");
+  } catch (e) {
+    /* ignore */
+  }
+}
+
+let isAdmin = false;
+let minimized = loadMinimized();
+
+function updatePanel() {
+  adminPanel.hidden = !isAdmin || minimized;
+  adminExpand.hidden = !isAdmin || !minimized;
+}
+
+adminMinimize.addEventListener("click", () => {
+  minimized = true;
+  saveMinimized(true);
+  updatePanel();
 });
 
-logoutBtn.addEventListener("click", () => signOut(auth));
+adminExpand.addEventListener("click", () => {
+  minimized = false;
+  saveMinimized(false);
+  updatePanel();
+});
 
 onAuthStateChanged(auth, (user) => {
-  const loggedIn = isAdminUser(user);
-  adminPanel.hidden = !loggedIn;
-  loginForm.hidden = true;
-  adminToggle.hidden = loggedIn;
-  if (loggedIn) adminText.value = currentText;
+  const wasAdmin = isAdmin;
+  isAdmin = isAdminUser(user);
+  if (isAdmin && !wasAdmin) adminText.value = currentText;
+  updatePanel();
 });
 
 // ---------- Admin actions (Firestore rules enforce admin-only) ----------
 publishBtn.addEventListener("click", async () => {
   const text = adminText.value.trim().slice(0, 300);
   if (!text) {
-    setStatus("Type an announcement first, or use Clear.");
+    setStatus("Type an announcement first, or use Remove banner.");
     return;
   }
   publishBtn.disabled = true;

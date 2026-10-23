@@ -127,7 +127,7 @@ body.forum-page.has-banner {
     opacity: 0.9;
 }
 
-/* Hidden admin dot + login popover (left of the logo) */
+/* Admin banner editor (left of the logo; only appears when the admin is logged in) */
 .forum-page .admin-corner {
     position: relative;
     top: auto;
@@ -135,7 +135,6 @@ body.forum-page.has-banner {
     width: auto;
 }
 
-.forum-page #login-form,
 .forum-page #admin-panel {
     position: absolute;
     top: calc(100% + 8px);
@@ -192,7 +191,6 @@ body.forum-page.has-banner .account-corner {
 }
 
 /* ---------- Inputs ---------- */
-.forum-page #login-form input,
 .forum-page #account-form input,
 .forum-page #admin-panel textarea,
 .forum-page .forum-form input,
@@ -207,7 +205,6 @@ body.forum-page.has-banner .account-corner {
     resize: vertical;
 }
 
-.forum-page #login-form input::placeholder,
 .forum-page #account-form input::placeholder,
 .forum-page #admin-panel textarea::placeholder,
 .forum-page .forum-form input::placeholder,
@@ -215,7 +212,6 @@ body.forum-page.has-banner .account-corner {
     color: rgba(255, 255, 255, 0.7);
 }
 
-.forum-page #login-form input:focus,
 .forum-page #account-form input:focus,
 .forum-page #admin-panel textarea:focus,
 .forum-page .forum-form input:focus,
@@ -544,7 +540,8 @@ body.forum-page.has-banner .account-corner {
     background: rgba(255, 255, 255, 0.18);
 }
 
-.forum-page .compose-close {
+.forum-page .compose-close,
+.forum-page .icon-btn {
     width: 28px;
     height: 28px;
     padding: 0;
@@ -554,7 +551,8 @@ body.forum-page.has-banner .account-corner {
     box-shadow: none;
 }
 
-.forum-page .compose-close:hover {
+.forum-page .compose-close:hover,
+.forum-page .icon-btn:hover {
     background: rgba(255, 255, 255, 0.25);
 }
 

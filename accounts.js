@@ -23,6 +23,7 @@ import {
   db,
   auth,
   usernameToEmail,
+  isAdminUser,
   isMemberUser,
   usernameOf,
   onUserChanged,
@@ -64,7 +65,7 @@ function setMode(next) {
 
   emailInput.hidden = login;
   emailInput.required = reset;
-  emailInput.placeholder = signup ? "Email" : "Email";
+  emailInput.placeholder = signup ? "Email (optional, for password resets)" : "Email";
 
   passwordInput.hidden = reset;
   passwordInput.required = !reset;
@@ -208,13 +209,14 @@ async function ensureClaim(user) {
 }
 
 onUserChanged((user) => {
-  const member = isMemberUser(user);
-  bar.hidden = !member;
-  toggleBtn.hidden = member;
+  // Everyone who is signed in (members and the admin) sees the same "Signed in as / Log out" bar.
+  const signedIn = !!user;
+  bar.hidden = !signedIn;
+  toggleBtn.hidden = signedIn;
   form.hidden = true;
-  if (member) {
-    nameEl.textContent = usernameOf(user);
-    if (!signupInProgress) ensureClaim(user);
+  if (signedIn) {
+    nameEl.textContent = isAdminUser(user) ? "Admin" : usernameOf(user);
+    if (isMemberUser(user) && !signupInProgress) ensureClaim(user);
   }
 });
 

@@ -15,20 +15,17 @@
 
         <header class="gm-header">
             <div class="admin-corner">
-                <button id="admin-toggle" class="admin-link" type="button" aria-label="Admin login">&middot;</button>
-
-                <form id="login-form" hidden>
-                    <input id="login-email" type="email" placeholder="Admin email" autocomplete="username" required />
-                    <input id="login-password" type="password" placeholder="Password" autocomplete="current-password" required />
-                    <button class="small-btn" type="submit">Log in</button>
-                </form>
+                <button id="admin-minimized" class="small-btn" type="button" aria-label="Show announcement editor" hidden>&#128226; Announcement</button>
 
                 <div id="admin-panel" hidden>
+                    <div class="admin-panel-head">
+                        <strong>Announcement banner</strong>
+                        <button id="admin-minimize" class="icon-btn" type="button" aria-label="Minimize announcement editor" title="Minimize">&minus;</button>
+                    </div>
                     <textarea id="admin-text" placeholder="Announcement text (max 300 characters)" maxlength="300" rows="3"></textarea>
                     <div class="admin-actions">
                         <button id="admin-publish" class="small-btn" type="button">Publish</button>
                         <button id="admin-clear" class="small-btn" type="button">Remove banner</button>
-                        <button id="admin-logout" class="small-btn" type="button">Log out</button>
                     </div>
                 </div>
 

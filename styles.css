@@ -135,7 +135,7 @@ button:active,
     display: none;
 }
 
-/* ---------- Admin (hidden corner) ---------- */
+/* ---------- Admin tools (banner editor, shown after logging in as the admin) ---------- */
 .admin-corner {
     position: fixed;
     top: 8px;
@@ -146,33 +146,12 @@ button:active,
     text-align: left;
 }
 
-/* Nearly invisible dot in the corner; brightens on hover/focus. */
-.admin-link {
-    display: block;
-    padding: 0;
-    width: 24px;
-    height: 24px;
-    font-size: 1.2rem;
-    line-height: 1;
-    opacity: 0.1;
-    background: transparent;
-    border: none;
-    box-shadow: none;
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-    text-shadow: none;
-    transition: opacity 0.2s ease;
+#admin-panel[hidden],
+#admin-minimized[hidden] {
+    display: none;
 }
 
-.admin-link:hover,
-.admin-link:focus-visible {
-    opacity: 0.6;
-    background: transparent;
-}
-
-.admin-link[hidden],
-#login-form[hidden],
-#admin-panel[hidden] {
+.admin-status:empty {
     display: none;
 }
 
@@ -182,12 +161,32 @@ button:active,
     text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
 }
 
-#login-form,
 #admin-panel {
     display: flex;
     flex-direction: column;
     gap: 12px;
     padding: 20px;
+}
+
+.admin-panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.admin-panel-head strong {
+    font-size: 1rem;
+}
+
+.icon-btn {
+    flex: none;
+    padding: 0;
+    width: 32px;
+    height: 32px;
+    font-size: 1.2rem;
+    line-height: 1;
+    border-radius: 50%;
 }
 
 .admin-actions {
@@ -208,7 +207,6 @@ button:active,
 }
 
 /* ---------- Shared frosted-glass cards ---------- */
-#login-form,
 #admin-panel,
 #account-form {
     border-radius: 20px;
@@ -221,7 +219,6 @@ button:active,
         inset 0 1px 0 rgba(255, 255, 255, 0.5);
 }
 
-#login-form input,
 #account-form input,
 #admin-panel textarea {
     font-family: inherit;
@@ -234,7 +231,6 @@ button:active,
     resize: vertical;
 }
 
-#login-form input::placeholder,
 #account-form input::placeholder,
 #admin-panel textarea::placeholder {
     color: rgba(255, 255, 255, 0.7);
