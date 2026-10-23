@@ -211,6 +211,7 @@ button:active,
 #login-form,
 #admin-panel,
 #account-form,
+.forum-sidebar,
 .forum-card,
 .forum-form,
 .forum-post,
@@ -249,12 +250,100 @@ button:active,
 }
 
 /* ---------- Forums ---------- */
-.forum-wrap {
-    max-width: 760px;
+.forum-layout {
+    display: flex;
+    align-items: flex-start;
+    gap: 24px;
+    max-width: 1040px;
     margin: 0 auto;
     padding: 64px 0 64px;
+}
+
+.forum-wrap {
+    flex: 1;
+    min-width: 0;
     color: #ffffff;
     text-align: left;
+}
+
+/* ---------- Left forum panel ---------- */
+.forum-sidebar {
+    position: sticky;
+    top: 64px;
+    flex: 0 0 220px;
+    box-sizing: border-box;
+    padding: 16px;
+    color: #ffffff;
+    text-align: left;
+}
+
+body.has-banner .forum-sidebar {
+    top: 124px;
+}
+
+.sidebar-title {
+    margin: 0 0 12px;
+    padding: 0 8px;
+    font-size: 1.2rem;
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+}
+
+.sidebar-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.sidebar-link {
+    display: block;
+    padding: 10px 12px;
+    color: #ffffff;
+    text-decoration: none;
+    border-radius: 12px;
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+    transition: background 0.2s ease;
+}
+
+.sidebar-link:hover {
+    background: rgba(255, 255, 255, 0.18);
+}
+
+.sidebar-link.active {
+    font-weight: 700;
+    background: rgba(255, 255, 255, 0.3);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+
+/* Narrow screens: the panel becomes a scrollable row above the content. */
+@media (max-width: 760px) {
+    .forum-layout {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 16px;
+    }
+
+    .forum-sidebar,
+    body.has-banner .forum-sidebar {
+        position: static;
+        flex: none;
+        width: 100%;
+    }
+
+    .sidebar-title {
+        display: none;
+    }
+
+    .sidebar-list {
+        flex-direction: row;
+        overflow-x: auto;
+    }
+
+    .sidebar-link {
+        white-space: nowrap;
+    }
 }
 
 .crumbs {

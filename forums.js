@@ -30,6 +30,7 @@ const threadsRef = collection(db, "threads");
 const view = document.getElementById("forum-view");
 const heading = document.getElementById("forum-heading");
 const crumbsEl = document.getElementById("crumbs");
+const sidebar = document.getElementById("forum-sidebar");
 
 let loggedIn = false; // true when the ADMIN is signed in (shows Delete buttons)
 let currentUser = null; // any signed-in user (admin or member)
@@ -82,6 +83,29 @@ function setCrumbs(parts) {
       crumbsEl.append(el("span", "crumb-current", p.label));
     }
   });
+}
+
+// Left-hand panel: one link per forum page. `active` is "home" or a category id.
+function renderSidebar(active) {
+  sidebar.textContent = "";
+  sidebar.append(el("h2", "sidebar-title", "Forums"));
+  const list = el("ul", "sidebar-list");
+  const items = [
+    { id: "home", name: "All forums", href: "#/" },
+    ...CATEGORIES.map((c) => ({ id: c.id, name: c.name, href: `#/c/${c.id}` })),
+  ];
+  for (const item of items) {
+    const li = el("li");
+    const a = el("a", "sidebar-link", item.name);
+    a.href = item.href;
+    if (item.id === active) {
+      a.classList.add("active");
+      a.setAttribute("aria-current", "page");
+    }
+    li.append(a);
+    list.append(li);
+  }
+  sidebar.append(list);
 }
 
 function deleteButton(confirmText, action, statusEl) {
@@ -206,6 +230,7 @@ function buildForm({ withTitle, button, textPlaceholder, onSubmit }) {
 
 // ---------- views ----------
 function showHome() {
+  renderSidebar("home");
   heading.textContent = "Forums";
   setCrumbs([{ label: "Forums" }]);
   view.textContent = "";
@@ -221,6 +246,7 @@ function showHome() {
 }
 
 function showCategory(cat) {
+  renderSidebar(cat.id);
   heading.textContent = cat.name;
   setCrumbs([{ label: "Forums", href: "#/" }, { label: cat.name }]);
   view.textContent = "";
@@ -283,6 +309,7 @@ function showCategory(cat) {
 }
 
 function showThread(id) {
+  renderSidebar(null);
   heading.textContent = "Thread";
   setCrumbs([{ label: "Forums", href: "#/" }, { label: "Thread" }]);
   view.textContent = "";
@@ -323,6 +350,7 @@ function showThread(id) {
     const t = thread.data();
     const cat = CATEGORIES.find((c) => c.id === t.category);
     heading.textContent = t.title;
+    renderSidebar(cat ? cat.id : null);
     setCrumbs(
       [
         { label: "Forums", href: "#/" },
