@@ -64,7 +64,7 @@ function setMode(next) {
 
   emailInput.hidden = login;
   emailInput.required = reset;
-  emailInput.placeholder = signup ? "Email (optional, for password resets)" : "Email";
+  emailInput.placeholder = signup ? "Email" : "Email";
 
   passwordInput.hidden = reset;
   passwordInput.required = !reset;
