@@ -3,12 +3,14 @@
 //   forums.html            -> list of forums
 //   forums.html#/c/<id>    -> threads in one forum
 //   forums.html#/t/<id>    -> one thread with its replies
+// The list of forums comes from the admin panel (site/forums in Firestore).
 import {
   collection,
   doc,
   addDoc,
+  setDoc,
+  updateDoc,
   deleteDoc,
-  getDocs,
   query,
   where,
   orderBy,
@@ -17,14 +19,17 @@ import {
   serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { db, isAdminUser, isMemberUser, usernameOf, onUserChanged } from "./firebase.js";
+import {
+  DEFAULT_FORUMS,
+  getSettings,
+  onSettings,
+  onForums,
+  onMutedChanged,
+  postingBlockReason,
+  deleteThread,
+} from "./site.js";
 
-const CATEGORIES = [
-  { id: "general", icon: "💬", name: "General", desc: "Talk about anything Skibidi MC." },
-  { id: "showcases", icon: "🖼️", name: "Showcases", desc: "Show off your builds, screenshots, and creations." },
-  { id: "development", icon: "🛠️", name: "Development", desc: "Mods, datapacks, tools, and server development." },
-  { id: "bug-reports", icon: "🐞", name: "Bug Reports", desc: "Found something broken? Tell us here." },
-  { id: "off-topic", icon: "🎲", name: "Off-topic", desc: "Everything else." },
-];
+let CATEGORIES = DEFAULT_FORUMS;
 
 const AVATAR_COLORS = ["#1a73e8", "#188038", "#d93025", "#e37400", "#9334e6", "#0b8a9c", "#c2185b", "#5f6368"];
 
@@ -33,9 +38,9 @@ const view = document.getElementById("forum-view");
 const heading = document.getElementById("forum-heading");
 const sidebar = document.getElementById("forum-sidebar");
 
-let loggedIn = false; // true when the ADMIN is signed in (shows Delete buttons)
+let loggedIn = false; // true when the ADMIN is signed in (shows moderation buttons)
 let currentUser = null; // any signed-in user (admin or member)
-const nameFields = new Set(); // functions that sync name inputs with the signed-in member
+const nameFields = new Set(); // functions that re-sync forms/notices with the signed-in user and site mode
 let redraw = () => {};
 let unsubs = [];
 let openComposer = null; // set while a forum page is showing: opens its "New thread" card
@@ -138,6 +143,21 @@ function startCompose() {
   location.hash = `#/c/${currentCategoryId || CATEGORIES[0].id}`;
 }
 
+// A short note at the top of a page while read-only mode is on.
+function addReadOnlyNote(parent) {
+  const note = el("p", "forum-status forum-notice forum-readonly");
+  const update = () => {
+    const s = getSettings();
+    note.hidden = !s.readOnly;
+    note.textContent = loggedIn
+      ? "Read-only mode is ON. Members can't post (you still can)."
+      : s.readOnlyMessage || "Posting is turned off right now. You can still read everything.";
+  };
+  update();
+  nameFields.add(update);
+  parent.append(note);
+}
+
 function deleteButton(confirmText, action, statusEl) {
   const btn = el("button", "forum-delete", "Delete");
   btn.type = "button";
@@ -156,29 +176,115 @@ function deleteButton(confirmText, action, statusEl) {
   return btn;
 }
 
-async function deleteThread(id) {
-  const replies = await getDocs(collection(db, "threads", id, "replies"));
-  await Promise.all(replies.docs.map((r) => deleteDoc(r.ref)));
-  await deleteDoc(doc(db, "threads", id));
+// Small admin button (Pin, Lock...).
+function modButton(label, title, action, statusEl) {
+  const btn = el("button", "forum-mod", label);
+  btn.type = "button";
+  btn.title = title;
+  btn.addEventListener("click", async () => {
+    btn.disabled = true;
+    try {
+      await action();
+      statusEl.textContent = "";
+    } catch (err) {
+      console.error(err);
+      statusEl.textContent = "Couldn't update. This account may not be the admin.";
+    } finally {
+      btn.disabled = false;
+    }
+  });
+  return btn;
 }
 
-// One message in a conversation: avatar, name, time, optional action button, text.
-function buildPost(tag, className, data, action) {
+// Admin controls for a thread: pin, lock, move to another forum.
+function threadControls(id, data, statusEl) {
+  const box = el("span", "mod-controls");
+  const threadRef = doc(db, "threads", id);
+
+  box.append(
+    modButton(data.pinned ? "Unpin" : "Pin", "Pin to the top of the forum", () => updateDoc(threadRef, { pinned: !data.pinned }), statusEl),
+    modButton(data.locked ? "Unlock" : "Lock", "Stop (or allow) new replies", () => updateDoc(threadRef, { locked: !data.locked }), statusEl)
+  );
+
+  const select = el("select", "forum-move");
+  select.setAttribute("aria-label", "Move thread to another forum");
+  select.append(new Option("Move to…", ""));
+  for (const c of CATEGORIES) {
+    if (c.id !== data.category) select.append(new Option(`${c.icon} ${c.name}`, c.id));
+  }
+  select.addEventListener("change", async () => {
+    if (!select.value) return;
+    try {
+      await updateDoc(threadRef, { category: select.value });
+      statusEl.textContent = "";
+    } catch (err) {
+      console.error(err);
+      statusEl.textContent = "Couldn't move the thread. This account may not be the admin.";
+      select.value = "";
+    }
+  });
+  box.append(select);
+  return box;
+}
+
+// "Report" button: sends the post to the admin's reports queue.
+function reportButton(info, statusEl) {
+  if (!currentUser || loggedIn) return null;
+  if (info.authorUid && info.authorUid === currentUser.uid) return null;
+  const btn = el("button", "forum-mod forum-report", "Report");
+  btn.type = "button";
+  btn.title = "Report this post to the admin";
+  btn.addEventListener("click", async () => {
+    const reason = prompt("Why are you reporting this? (optional)", "");
+    if (reason === null) return;
+    btn.disabled = true;
+    try {
+      const key = `${info.threadId}_${info.replyId || "op"}_${currentUser.uid}`;
+      await setDoc(doc(db, "reports", key), {
+        kind: info.replyId ? "reply" : "thread",
+        threadId: info.threadId,
+        replyId: info.replyId || null,
+        threadTitle: String(info.threadTitle || "").slice(0, 100),
+        author: String(info.author || "").slice(0, 24),
+        authorUid: info.authorUid || null,
+        excerpt: String(info.text || "").slice(0, 200),
+        reason: reason.trim().slice(0, 200),
+        reporterUid: currentUser.uid,
+        reporterName: usernameOf(currentUser) || "member",
+        createdAt: serverTimestamp(),
+      });
+      btn.textContent = "Reported";
+      statusEl.textContent = "Thanks, your report was sent to the admin.";
+    } catch (err) {
+      console.error(err);
+      btn.disabled = false;
+      statusEl.textContent =
+        err.code === "permission-denied"
+          ? "You've already reported this, or reporting isn't available right now."
+          : "Couldn't send the report. Try again.";
+    }
+  });
+  return btn;
+}
+
+// One message in a conversation: avatar, name, time, optional action buttons, text.
+function buildPost(tag, className, data, actions) {
   const node = el(tag, className);
   const main = el("div", "post-main");
   const header = el("div", "forum-post-header");
   const meta = el("span", "forum-meta");
   meta.append(el("span", "thread-meta", formatTime(data.createdAt)));
-  if (action) meta.append(action);
+  for (const a of actions || []) if (a) meta.append(a);
   header.append(el("strong", null, data.name), meta);
   main.append(header, el("p", null, data.text));
   node.append(avatar(data.name), main);
   return node;
 }
 
-// Builds a post form. onSubmit({ name, title?, text }) must return a promise.
-// Returns { wrap, focus }: focus() puts the cursor in the first empty field.
-function buildForm({ withTitle, button, textPlaceholder, onSubmit }) {
+// Builds a post form. onSubmit({ name, title?, text, uid }) must return a promise.
+// extraBlock() may return a message that blocks posting here (e.g. a locked thread).
+// Returns { wrap, focus, refresh }.
+function buildForm({ withTitle, button, textPlaceholder, onSubmit, extraBlock }) {
   const wrap = el("div");
   const notice = el("p", "forum-status forum-notice", "Log in or sign up (top right) to post.");
   const form = el("form", "forum-form");
@@ -191,11 +297,18 @@ function buildForm({ withTitle, button, textPlaceholder, onSubmit }) {
   name.required = true;
   name.value = getSavedName();
 
-  // Only signed-in users (members or the admin) can post.
+  const blockReason = () => {
+    if (!currentUser) return "";
+    return postingBlockReason(currentUser) || (extraBlock ? extraBlock() : "");
+  };
+
+  // Only signed-in users (members or the admin) can post, unless they're muted or the site is read-only.
   // Members post under their account username (locked); the admin can type any name.
   const applyAccount = () => {
-    form.hidden = !currentUser;
-    notice.hidden = !!currentUser;
+    const reason = blockReason();
+    form.hidden = !currentUser || !!reason;
+    notice.hidden = !form.hidden;
+    notice.textContent = !currentUser ? "Log in or sign up (top right) to post." : reason;
     if (isMemberUser(currentUser)) {
       name.value = usernameOf(currentUser);
       name.readOnly = true;
@@ -241,9 +354,15 @@ function buildForm({ withTitle, button, textPlaceholder, onSubmit }) {
       status.textContent = "You need to log in to post.";
       return;
     }
+    const reason = blockReason();
+    if (reason) {
+      status.textContent = reason;
+      return;
+    }
     const values = {
       name: name.value.trim().slice(0, 24),
       text: text.value.trim().slice(0, 2000),
+      uid: currentUser.uid,
     };
     if (title) values.title = title.value.trim().slice(0, 100);
     if (!values.name || !values.text || (title && !values.title)) return;
@@ -264,7 +383,10 @@ function buildForm({ withTitle, button, textPlaceholder, onSubmit }) {
       status.textContent = "";
     } catch (err) {
       console.error(err);
-      status.textContent = "Couldn't post. Try again.";
+      status.textContent =
+        err.code === "permission-denied"
+          ? "Couldn't post. Posting may be turned off, or your account may be muted."
+          : "Couldn't post. Try again.";
     } finally {
       btn.disabled = false;
     }
@@ -279,7 +401,7 @@ function buildForm({ withTitle, button, textPlaceholder, onSubmit }) {
     first.focus();
   };
 
-  return { wrap, focus };
+  return { wrap, focus, refresh: applyAccount };
 }
 
 // ---------- views ----------
@@ -288,6 +410,7 @@ function showHome() {
   renderSidebar("home");
   heading.textContent = "Forums";
   view.textContent = "";
+  addReadOnlyNote(view);
 
   const grid = el("div", "forum-grid");
   for (const c of CATEGORIES) {
@@ -307,6 +430,7 @@ function showCategory(cat) {
   heading.textContent = cat.name;
   view.textContent = "";
   view.append(el("p", "forum-desc", cat.desc));
+  addReadOnlyNote(view);
 
   const status = el("p", "forum-status");
 
@@ -326,8 +450,8 @@ function showCategory(cat) {
     withTitle: true,
     button: "Post thread",
     textPlaceholder: "What do you want to say?",
-    onSubmit: async ({ name, title, text }) => {
-      await addDoc(threadsRef, { category: cat.id, title, name, text, createdAt: serverTimestamp() });
+    onSubmit: async ({ name, title, text, uid }) => {
+      await addDoc(threadsRef, { category: cat.id, title, name, text, uid, createdAt: serverTimestamp() });
       compose.hidden = true;
     },
   });
@@ -354,27 +478,35 @@ function showCategory(cat) {
       list.append(el("li", "forum-post forum-empty", "No threads yet. Start the first one!"));
       return;
     }
+    // Pinned threads first, then newest first.
     const sorted = [...docs].sort(
-      (a, b) => millis(b.data().createdAt) - millis(a.data().createdAt)
+      (a, b) =>
+        (b.data().pinned ? 1 : 0) - (a.data().pinned ? 1 : 0) ||
+        millis(b.data().createdAt) - millis(a.data().createdAt)
     );
     for (const t of sorted) {
       const d = t.data();
-      const li = el("li", "thread-row");
+      const li = el("li", d.pinned ? "thread-row pinned" : "thread-row");
 
       const body = el("div", "row-body");
+      if (d.pinned) body.append(el("span", "thread-badge", "📌 "));
+      if (d.locked) body.append(el("span", "thread-badge", "🔒 "));
       const link = el("a", "thread-link", d.title);
       link.href = `#/t/${encodeURIComponent(t.id)}`;
       body.append(link, el("span", null, ` – ${String(d.text || "").replace(/\s+/g, " ")}`));
 
       li.append(avatar(d.name), el("span", "row-name", d.name), body, el("span", "row-time", shortTime(d.createdAt)));
       if (loggedIn) {
-        li.append(
+        const actions = el("span", "row-actions");
+        actions.append(
+          threadControls(t.id, d, status),
           deleteButton("Delete this thread and all its replies?", () => deleteThread(t.id), status)
         );
+        li.append(actions);
       }
       // The whole row opens the thread (like clicking an email in an inbox).
       li.addEventListener("click", (e) => {
-        if (e.target.closest("a, button")) return;
+        if (e.target.closest("a, button, select")) return;
         location.hash = link.getAttribute("href");
       });
       list.append(li);
@@ -402,27 +534,31 @@ function showThread(id) {
   renderSidebar(null);
   heading.textContent = "Thread";
   view.textContent = "";
+  addReadOnlyNote(view);
 
   const status = el("p", "forum-status");
   const postBox = el("div");
   const replyList = el("ul", "reply-list");
-  const { wrap: replyForm } = buildForm({
+
+  let thread; // undefined = loading, null = doesn't exist
+  let replies = [];
+
+  const { wrap: replyForm, refresh: refreshReplyForm } = buildForm({
     withTitle: false,
     button: "Reply",
     textPlaceholder: "Write a reply...",
-    onSubmit: ({ name, text }) =>
+    extraBlock: () => (thread && thread.data().locked && !loggedIn ? "🔒 This thread is locked. Nobody can reply right now." : ""),
+    onSubmit: ({ name, text, uid }) =>
       addDoc(collection(db, "threads", id, "replies"), {
         name,
         text,
+        uid,
         createdAt: serverTimestamp(),
       }),
   });
   replyForm.classList.add("reply-box");
   replyForm.hidden = true;
   view.append(postBox, status, replyList, replyForm);
-
-  let thread; // undefined = loading, null = doesn't exist
-  let replies = [];
 
   redraw = () => {
     postBox.textContent = "";
@@ -439,13 +575,16 @@ function showThread(id) {
 
     const t = thread.data();
     const cat = CATEGORIES.find((c) => c.id === t.category);
-    heading.textContent = t.title;
+    heading.textContent = `${t.pinned ? "📌 " : ""}${t.locked ? "🔒 " : ""}${t.title}`;
     currentCategoryId = cat ? cat.id : null;
     renderSidebar(currentCategoryId);
 
     // Original post
-    const delThread = loggedIn
-      ? deleteButton(
+    const opActions = [];
+    if (loggedIn) {
+      opActions.push(
+        threadControls(id, t, status),
+        deleteButton(
           "Delete this thread and all its replies?",
           async () => {
             await deleteThread(id);
@@ -453,17 +592,24 @@ function showThread(id) {
           },
           status
         )
-      : null;
-    postBox.append(buildPost("div", "forum-post op", t, delThread));
+      );
+    } else {
+      opActions.push(
+        reportButton({ threadId: id, replyId: null, threadTitle: t.title, author: t.name, authorUid: t.uid, text: t.text }, status)
+      );
+    }
+    postBox.append(buildPost("div", "forum-post op", t, opActions));
 
     // Replies
     for (const r of replies) {
-      const delReply = loggedIn
-        ? deleteButton("Delete this reply?", () => deleteDoc(doc(db, "threads", id, "replies", r.id)), status)
-        : null;
-      replyList.append(buildPost("li", "forum-post", r.data(), delReply));
+      const rd = r.data();
+      const actions = loggedIn
+        ? [deleteButton("Delete this reply?", () => deleteDoc(doc(db, "threads", id, "replies", r.id)), status)]
+        : [reportButton({ threadId: id, replyId: r.id, threadTitle: t.title, author: rd.name, authorUid: rd.uid, text: rd.text }, status)];
+      replyList.append(buildPost("li", "forum-post", rd, actions));
     }
 
+    refreshReplyForm();
     replyForm.hidden = false;
   };
 
@@ -515,7 +661,7 @@ function route() {
 
 window.addEventListener("hashchange", route);
 
-// Show/hide Delete buttons for the admin, and lock the name field for members.
+// Show/hide moderation buttons for the admin, and lock the name field for members.
 onUserChanged((user) => {
   currentUser = user;
   loggedIn = isAdminUser(user);
@@ -523,4 +669,20 @@ onUserChanged((user) => {
   redraw();
 });
 
-route();
+// Muted state or read-only mode changed: update forms and notices without redrawing the page.
+onMutedChanged(() => nameFields.forEach((fn) => fn()));
+onSettings(() => {
+  nameFields.forEach((fn) => fn());
+});
+
+// Draw the page once the forum list has loaded; redraw if the admin changes the forums.
+let forumsKey = null;
+onForums((list) => {
+  const key = JSON.stringify(list);
+  if (key === forumsKey) return;
+  const first = forumsKey === null;
+  forumsKey = key;
+  CATEGORIES = list;
+  if (first || document.activeElement === document.body || !view.contains(document.activeElement)) route();
+  else renderSidebar(currentCategoryId);
+});

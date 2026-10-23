@@ -1,0 +1,150 @@
+// Shared site data used by script.js, forums.js and admin.js.
+//   - site/settings : server address, Discord link, welcome text, read-only mode
+//   - site/forums   : the list of forums (order = display order)
+//   - banned/<uid>  : members who are muted (can't post)
+import {
+  doc,
+  collection,
+  getDocs,
+  deleteDoc,
+  onSnapshot,
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { db, auth, isAdminUser } from "./firebase.js";
+
+export const DEFAULT_SETTINGS = {
+  serverAddress: "play.skibidimc.org",
+  discordUrl: "https://discord.gg/SHN9REN8QU",
+  welcomeText: "Hello! Welcome to Skibidi MC",
+  readOnly: false,
+  readOnlyMessage: "",
+};
+
+export const DEFAULT_FORUMS = [
+  { id: "general", icon: "💬", name: "General", desc: "Talk about anything Skibidi MC." },
+  { id: "showcases", icon: "🖼️", name: "Showcases", desc: "Show off your builds, screenshots, and creations." },
+  { id: "development", icon: "🛠️", name: "Development", desc: "Mods, datapacks, tools, and server development." },
+  { id: "bug-reports", icon: "🐞", name: "Bug Reports", desc: "Found something broken? Tell us here." },
+  { id: "off-topic", icon: "🎲", name: "Off-topic", desc: "Everything else." },
+];
+
+export const settingsRef = doc(db, "site", "settings");
+export const forumsRef = doc(db, "site", "forums");
+
+// ---------- Settings ----------
+let settings = { ...DEFAULT_SETTINGS };
+let settingsLoaded = false;
+const settingsListeners = new Set();
+
+onSnapshot(
+  settingsRef,
+  (snap) => {
+    settings = { ...DEFAULT_SETTINGS, ...(snap.exists() ? snap.data() : {}) };
+    settingsLoaded = true;
+    settingsListeners.forEach((cb) => cb(settings));
+  },
+  (err) => {
+    console.error(err);
+    settingsLoaded = true; // fall back to the defaults
+    settingsListeners.forEach((cb) => cb(settings));
+  }
+);
+
+export const getSettings = () => settings;
+
+// Calls cb(settings) once the settings have loaded, then again on every change.
+export function onSettings(cb) {
+  settingsListeners.add(cb);
+  if (settingsLoaded) cb(settings);
+  return () => settingsListeners.delete(cb);
+}
+
+// ---------- Forums list ----------
+let forums = DEFAULT_FORUMS;
+let forumsLoaded = false;
+const forumListeners = new Set();
+
+function cleanForums(data) {
+  const list = data && Array.isArray(data.list) ? data.list : null;
+  if (!list) return DEFAULT_FORUMS;
+  const clean = list
+    .filter((f) => f && typeof f.id === "string" && f.id && typeof f.name === "string" && f.name)
+    .map((f) => ({
+      id: f.id,
+      icon: typeof f.icon === "string" && f.icon ? f.icon : "💬",
+      name: f.name,
+      desc: typeof f.desc === "string" ? f.desc : "",
+    }));
+  return clean.length ? clean : DEFAULT_FORUMS;
+}
+
+onSnapshot(
+  forumsRef,
+  (snap) => {
+    forums = snap.exists() ? cleanForums(snap.data()) : DEFAULT_FORUMS;
+    forumsLoaded = true;
+    forumListeners.forEach((cb) => cb(forums));
+  },
+  (err) => {
+    console.error(err);
+    forumsLoaded = true;
+    forumListeners.forEach((cb) => cb(forums));
+  }
+);
+
+export const getForums = () => forums;
+
+export function onForums(cb) {
+  forumListeners.add(cb);
+  if (forumsLoaded) cb(forums);
+  return () => forumListeners.delete(cb);
+}
+
+// ---------- Muted state of the signed-in member ----------
+let muted = false;
+let unsubMuted = null;
+const mutedListeners = new Set();
+
+function setMuted(value) {
+  if (muted === value) return;
+  muted = value;
+  mutedListeners.forEach((cb) => cb(muted));
+}
+
+onAuthStateChanged(auth, (user) => {
+  if (unsubMuted) {
+    unsubMuted();
+    unsubMuted = null;
+  }
+  setMuted(false);
+  if (user && !isAdminUser(user)) {
+    unsubMuted = onSnapshot(
+      doc(db, "banned", user.uid),
+      (snap) => setMuted(snap.exists()),
+      () => setMuted(false)
+    );
+  }
+});
+
+export function onMutedChanged(cb) {
+  mutedListeners.add(cb);
+  return () => mutedListeners.delete(cb);
+}
+
+// Returns a message explaining why this user can't post right now, or "" if they can.
+// (The Firestore rules enforce the same things; this just gives a friendly message.)
+export function postingBlockReason(user) {
+  if (!user || isAdminUser(user)) return "";
+  if (settings.readOnly) {
+    return settings.readOnlyMessage || "Posting is turned off right now. You can still read everything.";
+  }
+  if (muted) return "Your account has been muted, so you can't post.";
+  return "";
+}
+
+// ---------- Shared actions ----------
+export async function deleteThread(id) {
+  const replies = await getDocs(collection(db, "threads", id, "replies"));
+  await Promise.all(replies.docs.map((r) => deleteDoc(r.ref)));
+  await deleteDoc(doc(db, "threads", id));
+}

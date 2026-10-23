@@ -1,8 +1,12 @@
-// Copies text to the clipboard when the button is clicked.
-const copyButton = document.getElementById("btn");
+// Home page: copy button, player count, Discord link and welcome text.
+// The server address, Discord link and welcome text come from the admin panel (Firestore).
+import { onSettings, DEFAULT_SETTINGS } from "./site.js";
 
-// Change this to whatever text you want to copy.
-const textToCopy = "play.skibidimc.org";
+const copyButton = document.getElementById("btn");
+const greeting = document.getElementById("greeting");
+const discordBtn = document.getElementById("discord-btn");
+
+let serverAddress = DEFAULT_SETTINGS.serverAddress;
 
 async function copyText(text) {
   try {
@@ -23,7 +27,6 @@ async function copyText(text) {
   }
 }
 
-
 // ---------- Online player count ----------
 const playerCountEl = document.getElementById("player-count");
 const playerCountText = document.getElementById("player-count-text");
@@ -35,14 +38,16 @@ function setPlayerCount(state, text) {
 
 // Both APIs return { online, players: { online, max } }.
 // mcstatus.io caches for ~1 minute; mcsrvstat.us (5 minutes) is only a backup.
-const STATUS_APIS = [
-  `https://api.mcstatus.io/v2/status/java/${textToCopy}`,
-  `https://api.mcsrvstat.us/3/${textToCopy}`,
-];
+function statusApis(address) {
+  return [
+    `https://api.mcstatus.io/v2/status/java/${address}`,
+    `https://api.mcsrvstat.us/3/${address}`,
+  ];
+}
 
-async function fetchStatus() {
+async function fetchStatus(address) {
   let lastError;
-  for (const url of STATUS_APIS) {
+  for (const url of statusApis(address)) {
     try {
       const res = await fetch(url);
       if (!res.ok) throw new Error(`Status API returned ${res.status}`);
@@ -55,9 +60,13 @@ async function fetchStatus() {
   throw lastError;
 }
 
+let requestId = 0; // ignore answers for an address that has since been changed
+
 async function updatePlayerCount() {
+  const id = ++requestId;
   try {
-    const data = await fetchStatus();
+    const data = await fetchStatus(serverAddress);
+    if (id !== requestId) return;
     if (data.online) {
       const players = data.players || {};
       const online = players.online ?? 0;
@@ -67,16 +76,31 @@ async function updatePlayerCount() {
       setPlayerCount("offline", "Server offline");
     }
   } catch (err) {
+    if (id !== requestId) return;
     setPlayerCount("unknown", "Player count unavailable");
   }
 }
 
-updatePlayerCount();
 setInterval(updatePlayerCount, 60 * 1000); // refresh every minute
 
+// ---------- Live settings ----------
+let firstLoad = true;
+onSettings((s) => {
+  const addressChanged = s.serverAddress !== serverAddress;
+  serverAddress = s.serverAddress;
+
+  greeting.textContent = s.welcomeText;
+  if (/^https?:\/\//i.test(s.discordUrl)) discordBtn.href = s.discordUrl;
+
+  if (firstLoad || addressChanged) {
+    firstLoad = false;
+    setPlayerCount("loading", "Checking server…");
+    updatePlayerCount();
+  }
+});
 
 copyButton.addEventListener("click", async () => {
-  const success = await copyText(textToCopy);
+  const success = await copyText(serverAddress);
   const originalLabel = copyButton.textContent;
   copyButton.textContent = success ? "Copied!" : "Copy failed";
   setTimeout(() => {

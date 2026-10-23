@@ -1,0 +1,135 @@
+rules_version = '2';
+
+// Firestore rules for Skibidi MC.
+// Paste this whole file into Firebase console > Firestore Database > Rules, then Publish.
+// It replaces your existing rules and covers every collection the site uses.
+// If you ever change ADMIN_EMAIL in firebase.js, change it below too.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- helpers ----------
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && request.auth.token.email != null
+        && request.auth.token.email.lower() == 'thusgappy@gmail.com';
+    }
+
+    // Muted members have a document at /banned/<their uid>.
+    function isMuted() {
+      return exists(/databases/$(database)/documents/banned/$(request.auth.uid));
+    }
+
+    // Read-only / maintenance mode is a flag on /site/settings.
+    function readOnly() {
+      return exists(/databases/$(database)/documents/site/settings)
+        && get(/databases/$(database)/documents/site/settings).data.get('readOnly', false) == true;
+    }
+
+    // The admin can always post; members can't while muted or in read-only mode.
+    function canPost() {
+      return isAdmin() || (signedIn() && !isMuted() && !readOnly());
+    }
+
+    function validPost() {
+      let d = request.resource.data;
+      return d.uid == request.auth.uid
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 24
+        && d.text is string && d.text.size() > 0 && d.text.size() <= 2000
+        && d.createdAt == request.time;
+    }
+
+    // ---------- site content (settings, forums list, announcement) ----------
+    match /site/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /announcementHistory/{id} {
+      allow read, write: if isAdmin();
+    }
+
+    // ---------- members ----------
+    match /usernames/{name} {
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'createdAt']);
+    }
+
+    match /users/{uid} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['username', 'createdAt']);
+    }
+
+    // Muted members. Only the admin can change the list; a member can read their own entry.
+    match /banned/{uid} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow write: if isAdmin();
+    }
+
+    // ---------- forums ----------
+    match /threads/{threadId} {
+      allow read: if true;
+
+      allow create: if canPost()
+        && validPost()
+        && request.resource.data.keys().hasOnly(['category', 'title', 'name', 'text', 'uid', 'createdAt'])
+        && request.resource.data.category is string
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 100;
+
+      // Pin, lock, move and delete are admin-only.
+      allow update, delete: if isAdmin();
+
+      match /replies/{replyId} {
+        allow read: if true;
+
+        allow create: if canPost()
+          && validPost()
+          && request.resource.data.keys().hasOnly(['name', 'text', 'uid', 'createdAt'])
+          && (isAdmin()
+              || !get(/databases/$(database)/documents/threads/$(threadId)).data.get('locked', false));
+
+        allow delete: if isAdmin();
+      }
+    }
+
+    // ---------- reports ----------
+    // Document ids look like <threadId>_<replyId or "op">_<reporter uid>, so one report per member per post.
+    match /reports/{reportId} {
+      allow read, update, delete: if isAdmin();
+
+      allow create: if signedIn()
+        && !isMuted()
+        && reportId.matches('.*_' + request.auth.uid)
+        && request.resource.data.reporterUid == request.auth.uid
+        && request.resource.data.kind in ['thread', 'reply']
+        && request.resource.data.keys().hasOnly([
+             'kind', 'threadId', 'replyId', 'threadTitle', 'author', 'authorUid',
+             'excerpt', 'reason', 'reporterUid', 'reporterName', 'createdAt'])
+        && request.resource.data.excerpt.size() <= 200
+        && request.resource.data.reason.size() <= 200
+        && request.resource.data.createdAt == request.time;
+    }
+
+    // ---------- old shared comment section (comments.js) ----------
+    match /comments/{id} {
+      allow read: if true;
+      allow create: if !readOnly()
+        && request.resource.data.keys().hasOnly(['name', 'text', 'createdAt'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 24
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() <= 500;
+      allow delete: if isAdmin();
+    }
+  }
+}

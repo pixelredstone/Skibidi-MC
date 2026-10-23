@@ -27,19 +27,10 @@
         </section>
 
         <div class="admin-corner">
-            <button id="admin-minimized" class="small-btn" type="button" aria-label="Show announcement editor" hidden>&#128226; Announcement</button>
+            <button id="admin-minimized" class="small-btn" type="button" aria-label="Show admin panel" hidden>&#128736; Admin</button>
 
-            <div id="admin-panel" hidden>
-                <div class="admin-panel-head">
-                    <strong>Announcement banner</strong>
-                    <button id="admin-minimize" class="icon-btn" type="button" aria-label="Minimize announcement editor" title="Minimize">&minus;</button>
-                </div>
-                <textarea id="admin-text" placeholder="Announcement text (max 300 characters)" maxlength="300" rows="3"></textarea>
-                <div class="admin-actions">
-                    <button id="admin-publish" class="small-btn" type="button">Publish</button>
-                    <button id="admin-clear" class="small-btn" type="button">Remove banner</button>
-                </div>
-            </div>
+            <!-- The admin panel is built by admin.js (only shown to the admin). -->
+            <div id="admin-panel" hidden></div>
 
             <p id="admin-status" class="admin-status"></p>
         </div>
@@ -66,8 +57,9 @@
             </form>
         </div>
 
-        <script src="script.js"></script>
+        <script type="module" src="script.js"></script>
         <script type="module" src="announcements.js"></script>
+        <script type="module" src="admin.js"></script>
         <script type="module" src="accounts.js"></script>
     </body>
 </html>

@@ -65,6 +65,59 @@ body.forum-page.has-banner {
     background: rgba(255, 70, 70, 0.55);
 }
 
+/* ---------- Moderation controls (pin, lock, move, report) ---------- */
+.forum-page .forum-mod {
+    padding: 4px 12px;
+    font-size: 12px;
+}
+
+.forum-page .forum-move {
+    padding: 4px 8px;
+    font-family: inherit;
+    font-size: 12px;
+    color: #ffffff;
+    color-scheme: dark;
+    background: rgba(0, 0, 0, 0.3);
+    border: 1px solid rgba(255, 255, 255, 0.45);
+    border-radius: 999px;
+    text-shadow: none;
+    cursor: pointer;
+}
+
+.forum-page .forum-move option {
+    color: #111111;
+    background: #ffffff;
+}
+
+.mod-controls,
+.row-actions {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.thread-row.pinned {
+    background: rgba(255, 255, 255, 0.12);
+}
+
+.thread-badge {
+    font-weight: 400;
+}
+
+.forum-readonly {
+    margin: 8px 24px;
+    padding: 10px 14px;
+    color: #ffffff;
+    background: rgba(214, 140, 0, 0.45);
+    border: 1px solid rgba(255, 200, 100, 0.6);
+    border-radius: 12px;
+}
+
+.forum-readonly[hidden] {
+    display: none;
+}
+
 /* ---------- Announcement banner (flows above the top bar) ---------- */
 .forum-page .announcement {
     position: static;
@@ -139,7 +192,9 @@ body.forum-page.has-banner {
     position: absolute;
     top: calc(100% + 8px);
     left: 0;
-    width: 320px;
+    width: min(460px, calc(100vw - 32px));
+    max-height: calc(100vh - 100px);
+    overflow-y: auto;
     box-sizing: border-box;
     z-index: 300;
 }
@@ -621,6 +676,11 @@ body.forum-page.has-banner .account-corner {
     .row-name,
     .gm-brand-sub {
         display: none;
+    }
+
+    .thread-row .row-actions {
+        grid-column: 2 / -1;
+        padding-bottom: 8px;
     }
 
     .compose-card,
