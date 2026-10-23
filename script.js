@@ -33,12 +33,31 @@ function setPlayerCount(state, text) {
   playerCountText.textContent = text;
 }
 
+// Both APIs return { online, players: { online, max } }.
+// mcstatus.io caches for ~1 minute; mcsrvstat.us (5 minutes) is only a backup.
+const STATUS_APIS = [
+  `https://api.mcstatus.io/v2/status/java/${textToCopy}`,
+  `https://api.mcsrvstat.us/3/${textToCopy}`,
+];
+
+async function fetchStatus() {
+  let lastError;
+  for (const url of STATUS_APIS) {
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`Status API returned ${res.status}`);
+      return await res.json();
+    } catch (err) {
+      lastError = err;
+      console.error(err);
+    }
+  }
+  throw lastError;
+}
+
 async function updatePlayerCount() {
   try {
-    // Free public status API; the address is the same one the copy button uses.
-    const res = await fetch(`https://api.mcsrvstat.us/3/${textToCopy}`);
-    if (!res.ok) throw new Error(`Status API returned ${res.status}`);
-    const data = await res.json();
+    const data = await fetchStatus();
     if (data.online) {
       const players = data.players || {};
       const online = players.online ?? 0;
@@ -48,13 +67,12 @@ async function updatePlayerCount() {
       setPlayerCount("offline", "Server offline");
     }
   } catch (err) {
-    console.error(err);
     setPlayerCount("unknown", "Player count unavailable");
   }
 }
 
 updatePlayerCount();
-setInterval(updatePlayerCount, 60000); // refresh every minute
+setInterval(updatePlayerCount, 60 * 1000); // refresh every minute
 
 
 copyButton.addEventListener("click", async () => {
