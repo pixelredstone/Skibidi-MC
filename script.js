@@ -24,7 +24,37 @@ async function copyText(text) {
 }
 
 
-// push!!
+// ---------- Online player count ----------
+const playerCountEl = document.getElementById("player-count");
+const playerCountText = document.getElementById("player-count-text");
+
+function setPlayerCount(state, text) {
+  playerCountEl.dataset.state = state;
+  playerCountText.textContent = text;
+}
+
+async function updatePlayerCount() {
+  try {
+    // Free public status API; the address is the same one the copy button uses.
+    const res = await fetch(`https://api.mcsrvstat.us/3/${textToCopy}`);
+    if (!res.ok) throw new Error(`Status API returned ${res.status}`);
+    const data = await res.json();
+    if (data.online) {
+      const players = data.players || {};
+      const online = players.online ?? 0;
+      const max = players.max != null ? ` / ${players.max}` : "";
+      setPlayerCount("online", `${online}${max} players online`);
+    } else {
+      setPlayerCount("offline", "Server offline");
+    }
+  } catch (err) {
+    console.error(err);
+    setPlayerCount("unknown", "Player count unavailable");
+  }
+}
+
+updatePlayerCount();
+setInterval(updatePlayerCount, 60000); // refresh every minute
 
 
 copyButton.addEventListener("click", async () => {
