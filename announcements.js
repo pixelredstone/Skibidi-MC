@@ -31,6 +31,14 @@ const adminStatus = document.getElementById("admin-status");
 
 let currentText = "";
 
+// Admin messages disappear on their own after a few seconds.
+let statusTimer;
+function setStatus(text) {
+  adminStatus.textContent = text;
+  clearTimeout(statusTimer);
+  if (text) statusTimer = setTimeout(() => (adminStatus.textContent = ""), 5000);
+}
+
 // ---------- Banner (everyone) ----------
 onSnapshot(
   announcementRef,
@@ -56,13 +64,13 @@ adminToggle.addEventListener("click", () => {
 
 loginForm.addEventListener("submit", async (e) => {
   e.preventDefault();
-  adminStatus.textContent = "";
+  setStatus("");
   try {
     await signInWithEmailAndPassword(auth, loginEmail.value.trim(), loginPassword.value);
     loginPassword.value = "";
   } catch (err) {
     console.error(err);
-    adminStatus.textContent = "Login failed. Check your email and password.";
+    setStatus("Login failed. Check your email and password.");
   }
 });
 
@@ -80,16 +88,16 @@ onAuthStateChanged(auth, (user) => {
 publishBtn.addEventListener("click", async () => {
   const text = adminText.value.trim().slice(0, 300);
   if (!text) {
-    adminStatus.textContent = "Type an announcement first, or use Clear.";
+    setStatus("Type an announcement first, or use Clear.");
     return;
   }
   publishBtn.disabled = true;
   try {
     await setDoc(announcementRef, { text, updatedAt: serverTimestamp() });
-    adminStatus.textContent = "Published!";
+    setStatus("Published!");
   } catch (err) {
     console.error(err);
-    adminStatus.textContent = "Couldn't publish. This account may not be the admin.";
+    setStatus("Couldn't publish. This account may not be the admin.");
   } finally {
     publishBtn.disabled = false;
   }
@@ -99,9 +107,9 @@ clearBtn.addEventListener("click", async () => {
   try {
     await deleteDoc(announcementRef);
     adminText.value = "";
-    adminStatus.textContent = "Banner removed.";
+    setStatus("Banner removed.");
   } catch (err) {
     console.error(err);
-    adminStatus.textContent = "Couldn't remove. This account may not be the admin.";
+    setStatus("Couldn't remove. This account may not be the admin.");
   }
 });

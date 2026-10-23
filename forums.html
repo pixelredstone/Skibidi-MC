@@ -6,62 +6,70 @@
         <title>Forums - Skibidi MC</title>
         <link rel="icon" href="favicon.ico" />
         <link rel="stylesheet" href="styles.css" />
+        <link rel="stylesheet" href="forums.css" />
     </head>
     <body class="forum-page">
         <div id="announcement-banner" class="announcement" role="status" hidden>
             <span id="announcement-text"></span>
         </div>
 
+        <header class="gm-header">
+            <div class="admin-corner">
+                <button id="admin-toggle" class="admin-link" type="button" aria-label="Admin login">&middot;</button>
+
+                <form id="login-form" hidden>
+                    <input id="login-email" type="email" placeholder="Admin email" autocomplete="username" required />
+                    <input id="login-password" type="password" placeholder="Password" autocomplete="current-password" required />
+                    <button class="small-btn" type="submit">Log in</button>
+                </form>
+
+                <div id="admin-panel" hidden>
+                    <textarea id="admin-text" placeholder="Announcement text (max 300 characters)" maxlength="300" rows="3"></textarea>
+                    <div class="admin-actions">
+                        <button id="admin-publish" class="small-btn" type="button">Publish</button>
+                        <button id="admin-clear" class="small-btn" type="button">Remove banner</button>
+                        <button id="admin-logout" class="small-btn" type="button">Log out</button>
+                    </div>
+                </div>
+
+                <p id="admin-status" class="admin-status"></p>
+            </div>
+
+            <a class="gm-brand" href="index.html" aria-label="Back to the Skibidi MC home page">
+                <span class="gm-logo">S</span>
+                <span>Skibidi MC</span>
+                <span class="gm-brand-sub">Forums</span>
+            </a>
+
+            <div class="account-corner">
+                <div id="account-bar" hidden>
+                    <span>Signed in as <strong id="account-name"></strong></span>
+                    <button id="account-logout" class="small-btn" type="button">Log out</button>
+                </div>
+                <button id="account-toggle" class="small-btn" type="button">Log in / Sign up</button>
+
+                <form id="account-form" hidden>
+                    <h2 id="account-title">Log in</h2>
+                    <input id="account-username" type="text" placeholder="Username or email" autocomplete="username" maxlength="60" required />
+                    <input id="account-email" type="email" placeholder="Email" autocomplete="email" maxlength="100" hidden />
+                    <input id="account-password" type="password" placeholder="Password" autocomplete="current-password" minlength="6" required />
+                    <p id="account-hint" class="account-hint" hidden></p>
+                    <div class="admin-actions">
+                        <button id="account-submit" class="small-btn" type="submit">Log in</button>
+                    </div>
+                    <button id="account-forgot" class="text-btn" type="button">Forgot password?</button>
+                    <button id="account-switch" class="text-btn" type="button">Need an account? Sign up</button>
+                    <p id="account-status" class="admin-status"></p>
+                </form>
+            </div>
+        </header>
+
         <div class="forum-layout">
             <aside id="forum-sidebar" class="forum-sidebar" aria-label="Forum categories"></aside>
             <main class="forum-wrap">
-                <nav id="crumbs" class="crumbs" aria-label="Breadcrumb"></nav>
                 <h1 id="forum-heading" class="forum-heading">Forums</h1>
                 <div id="forum-view"></div>
             </main>
-        </div>
-
-        <div class="admin-corner">
-            <button id="admin-toggle" class="admin-link" type="button" aria-label="Admin login">&middot;</button>
-
-            <form id="login-form" hidden>
-                <input id="login-email" type="email" placeholder="Admin email" autocomplete="username" required />
-                <input id="login-password" type="password" placeholder="Password" autocomplete="current-password" required />
-                <button class="small-btn" type="submit">Log in</button>
-            </form>
-
-            <div id="admin-panel" hidden>
-                <textarea id="admin-text" placeholder="Announcement text (max 300 characters)" maxlength="300" rows="3"></textarea>
-                <div class="admin-actions">
-                    <button id="admin-publish" class="small-btn" type="button">Publish</button>
-                    <button id="admin-clear" class="small-btn" type="button">Remove banner</button>
-                    <button id="admin-logout" class="small-btn" type="button">Log out</button>
-                </div>
-            </div>
-
-            <p id="admin-status" class="admin-status"></p>
-        </div>
-
-        <div class="account-corner">
-            <div id="account-bar" hidden>
-                <span>Signed in as <strong id="account-name"></strong></span>
-                <button id="account-logout" class="small-btn" type="button">Log out</button>
-            </div>
-            <button id="account-toggle" class="small-btn" type="button">Log in / Sign up</button>
-
-            <form id="account-form" hidden>
-                <h2 id="account-title">Log in</h2>
-                <input id="account-username" type="text" placeholder="Username or email" autocomplete="username" maxlength="60" required />
-                <input id="account-email" type="email" placeholder="Email" autocomplete="email" maxlength="100" hidden />
-                <input id="account-password" type="password" placeholder="Password" autocomplete="current-password" minlength="6" required />
-                <p id="account-hint" class="account-hint" hidden></p>
-                <div class="admin-actions">
-                    <button id="account-submit" class="small-btn" type="submit">Log in</button>
-                </div>
-                <button id="account-forgot" class="text-btn" type="button">Forgot password?</button>
-                <button id="account-switch" class="text-btn" type="button">Need an account? Sign up</button>
-                <p id="account-status" class="admin-status"></p>
-            </form>
         </div>
 
         <script type="module" src="forums.js"></script>
