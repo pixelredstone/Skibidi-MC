@@ -8,6 +8,7 @@ import {
   collection,
   doc,
   addDoc,
+  getDoc,
   setDoc,
   updateDoc,
   deleteDoc,
@@ -27,6 +28,7 @@ import {
   onMutedChanged,
   postingBlockReason,
   deleteThread,
+  deleteImage,
 } from "./site.js";
 
 let CATEGORIES = DEFAULT_FORUMS;
@@ -90,6 +92,87 @@ function saveName(name) {
   } catch (e) {
     /* ignore */
   }
+}
+
+// ---------- images ----------
+// Pictures are shrunk in the browser (max 1024px, JPEG) and saved as text in the "images"
+// collection. Posts only store the picture's id, so thread lists stay fast.
+const imagesRef = collection(db, "images");
+const MAX_PICK_BYTES = 10 * 1024 * 1024; // biggest file we'll even try to shrink
+const MAX_IMAGE_CHARS = 700000; // Firestore documents are limited to 1 MiB
+const imageCache = new Map(); // imageId -> Promise<data URL | null>
+
+function loadImageElement(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      resolve(img);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("not-an-image"));
+    };
+    img.src = url;
+  });
+}
+
+async function compressImage(file) {
+  if (!file.type.startsWith("image/")) throw Object.assign(new Error("not-an-image"), { code: "bad-image" });
+  if (file.size > MAX_PICK_BYTES) throw Object.assign(new Error("too-big"), { code: "bad-image" });
+  const img = await loadImageElement(file);
+  let scale = Math.min(1, 1024 / Math.max(img.naturalWidth, img.naturalHeight));
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#ffffff"; // JPEG has no transparency
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.8);
+    if (dataUrl.length <= MAX_IMAGE_CHARS) return dataUrl;
+    scale *= 0.75; // still too big: try smaller
+  }
+  throw Object.assign(new Error("too-big"), { code: "bad-image" });
+}
+
+async function uploadImage(file, uid) {
+  const data = await compressImage(file);
+  const ref = await addDoc(imagesRef, { data, uid, createdAt: serverTimestamp() });
+  imageCache.set(ref.id, Promise.resolve(data));
+  return ref.id;
+}
+
+function fetchImage(imageId) {
+  if (!imageCache.has(imageId)) {
+    imageCache.set(
+      imageId,
+      getDoc(doc(db, "images", imageId))
+        .then((snap) => (snap.exists() && typeof snap.data().data === "string" ? snap.data().data : null))
+        .catch((err) => {
+          console.error(err);
+          return null;
+        })
+    );
+  }
+  return imageCache.get(imageId);
+}
+
+// <img> that fills in once the picture has loaded. Click to enlarge / shrink.
+function postImage(imageId) {
+  const img = el("img", "post-image");
+  img.alt = "Picture attached to this post";
+  img.loading = "lazy";
+  img.hidden = true;
+  fetchImage(imageId).then((data) => {
+    if (!data || !/^data:image\/(jpeg|png|webp|gif);base64,/.test(data)) return;
+    img.src = data;
+    img.hidden = false;
+  });
+  img.addEventListener("click", () => img.classList.toggle("expanded"));
+  return img;
 }
 
 // Round letter badge with a color picked from the name.
@@ -277,6 +360,7 @@ function buildPost(tag, className, data, actions) {
   for (const a of actions || []) if (a) meta.append(a);
   header.append(el("strong", null, data.name), meta);
   main.append(header, el("p", null, data.text));
+  if (data.imageId) main.append(postImage(data.imageId));
   node.append(avatar(data.name), main);
   return node;
 }
@@ -337,14 +421,68 @@ function buildForm({ withTitle, button, textPlaceholder, onSubmit, extraBlock })
   text.rows = withTitle ? 5 : 3;
   text.required = true;
 
+  // Optional picture
+  const picker = el("div", "image-picker");
+  const fileInput = el("input");
+  fileInput.type = "file";
+  fileInput.accept = "image/*";
+  fileInput.hidden = true;
+  const addImageBtn = el("button", "forum-mod", "🖼️ Add picture");
+  addImageBtn.type = "button";
+  const clearImageBtn = el("button", "forum-mod", "Remove");
+  clearImageBtn.type = "button";
+  clearImageBtn.hidden = true;
+  const preview = el("img", "image-preview");
+  preview.alt = "Picture to attach";
+  preview.hidden = true;
+  picker.append(addImageBtn, clearImageBtn, fileInput);
+
+  let previewUrl = null;
+  const clearImage = () => {
+    fileInput.value = "";
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = null;
+    preview.removeAttribute("src");
+    preview.hidden = true;
+    clearImageBtn.hidden = true;
+    addImageBtn.textContent = "🖼️ Add picture";
+  };
+  addImageBtn.addEventListener("click", () => fileInput.click());
+  clearImageBtn.addEventListener("click", () => {
+    clearImage();
+    status.textContent = "";
+  });
+  fileInput.addEventListener("change", () => {
+    const file = fileInput.files[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      clearImage();
+      status.textContent = "That file isn't a picture.";
+      return;
+    }
+    if (file.size > MAX_PICK_BYTES) {
+      clearImage();
+      status.textContent = "That picture is too big (10 MB max).";
+      return;
+    }
+    status.textContent = "";
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = URL.createObjectURL(file);
+    preview.src = previewUrl;
+    preview.hidden = false;
+    clearImageBtn.hidden = false;
+    addImageBtn.textContent = "🖼️ Change picture";
+  });
+
   const btn = el("button", null, button);
   btn.type = "submit";
 
+  const status = el("p", "forum-status");
+
   form.append(name);
   if (title) form.append(title);
-  form.append(text, btn);
+  form.append(text, picker, preview, btn);
 
-  const status = el("p", "forum-status");
   wrap.append(form, notice, status);
 
   let lastPost = 0;
@@ -375,18 +513,27 @@ function buildForm({ withTitle, button, textPlaceholder, onSubmit, extraBlock })
 
     btn.disabled = true;
     try {
+      if (fileInput.files[0]) {
+        status.textContent = "Uploading picture…";
+        values.imageId = await uploadImage(fileInput.files[0], currentUser.uid);
+      }
       await onSubmit(values);
       lastPost = Date.now();
       if (!isMemberUser(currentUser)) saveName(values.name);
       text.value = "";
       if (title) title.value = "";
+      clearImage();
       status.textContent = "";
     } catch (err) {
       console.error(err);
       status.textContent =
-        err.code === "permission-denied"
-          ? "Couldn't post. Posting may be turned off, or your account may be muted."
-          : "Couldn't post. Try again.";
+        err.code === "bad-image"
+          ? err.message === "too-big"
+            ? "That picture is too big. Try a smaller one."
+            : "Couldn't read that picture. Try a JPG, PNG, WebP or GIF."
+          : err.code === "permission-denied"
+            ? "Couldn't post. Posting may be turned off, or your account may be muted."
+            : "Couldn't post. Try again.";
     } finally {
       btn.disabled = false;
     }
@@ -450,8 +597,16 @@ function showCategory(cat) {
     withTitle: true,
     button: "Post thread",
     textPlaceholder: "What do you want to say?",
-    onSubmit: async ({ name, title, text, uid }) => {
-      await addDoc(threadsRef, { category: cat.id, title, name, text, uid, createdAt: serverTimestamp() });
+    onSubmit: async ({ name, title, text, uid, imageId }) => {
+      await addDoc(threadsRef, {
+        category: cat.id,
+        title,
+        name,
+        text,
+        uid,
+        ...(imageId ? { imageId } : {}),
+        createdAt: serverTimestamp(),
+      });
       compose.hidden = true;
     },
   });
@@ -494,6 +649,7 @@ function showCategory(cat) {
       const link = el("a", "thread-link", d.title);
       link.href = `#/t/${encodeURIComponent(t.id)}`;
       body.append(link, el("span", null, ` – ${String(d.text || "").replace(/\s+/g, " ")}`));
+      if (d.imageId) body.append(el("span", "thread-badge", " 🖼️"));
 
       li.append(avatar(d.name), el("span", "row-name", d.name), body, el("span", "row-time", shortTime(d.createdAt)));
       if (loggedIn) {
@@ -548,11 +704,12 @@ function showThread(id) {
     button: "Reply",
     textPlaceholder: "Write a reply...",
     extraBlock: () => (thread && thread.data().locked && !loggedIn ? "🔒 This thread is locked. Nobody can reply right now." : ""),
-    onSubmit: ({ name, text, uid }) =>
+    onSubmit: ({ name, text, uid, imageId }) =>
       addDoc(collection(db, "threads", id, "replies"), {
         name,
         text,
         uid,
+        ...(imageId ? { imageId } : {}),
         createdAt: serverTimestamp(),
       }),
   });
@@ -604,7 +761,16 @@ function showThread(id) {
     for (const r of replies) {
       const rd = r.data();
       const actions = loggedIn
-        ? [deleteButton("Delete this reply?", () => deleteDoc(doc(db, "threads", id, "replies", r.id)), status)]
+        ? [
+            deleteButton(
+              "Delete this reply?",
+              async () => {
+                await deleteDoc(doc(db, "threads", id, "replies", r.id));
+                await deleteImage(rd.imageId);
+              },
+              status
+            ),
+          ]
         : [reportButton({ threadId: id, replyId: r.id, threadTitle: t.title, author: rd.name, authorUid: rd.uid, text: rd.text }, status)];
       replyList.append(buildPost("li", "forum-post", rd, actions));
     }

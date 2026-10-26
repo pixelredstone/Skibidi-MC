@@ -37,6 +37,7 @@ const title = document.getElementById("account-title");
 const usernameInput = document.getElementById("account-username");
 const emailInput = document.getElementById("account-email");
 const passwordInput = document.getElementById("account-password");
+const confirmInput = document.getElementById("account-confirm");
 const hintEl = document.getElementById("account-hint");
 const submitBtn = document.getElementById("account-submit");
 const forgotBtn = document.getElementById("account-forgot");
@@ -70,6 +71,10 @@ function setMode(next) {
   passwordInput.hidden = reset;
   passwordInput.required = !reset;
   passwordInput.autocomplete = signup ? "new-password" : "current-password";
+
+  confirmInput.hidden = !signup;
+  confirmInput.required = signup;
+  confirmInput.value = "";
 
   forgotBtn.hidden = !login;
   switchBtn.textContent = login ? "Need an account? Sign up" : signup ? "Already have an account? Log in" : "Back to log in";
@@ -165,6 +170,11 @@ form.addEventListener("submit", async (e) => {
       statusEl.textContent = "Password must be at least 6 characters.";
       return;
     }
+    if (password !== confirmInput.value) {
+      statusEl.textContent = "Passwords don't match.";
+      confirmInput.focus();
+      return;
+    }
   }
 
   submitBtn.disabled = true;
@@ -183,6 +193,7 @@ form.addEventListener("submit", async (e) => {
       await signInWithEmailAndPassword(auth, loginEmail, password);
     }
     passwordInput.value = "";
+    confirmInput.value = "";
     usernameInput.value = "";
     emailInput.value = "";
   } catch (err) {

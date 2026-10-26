@@ -5,6 +5,7 @@
 import {
   doc,
   collection,
+  getDoc,
   getDocs,
   deleteDoc,
   onSnapshot,
@@ -143,8 +144,24 @@ export function postingBlockReason(user) {
 }
 
 // ---------- Shared actions ----------
+// Removes a post's picture (stored in the "images" collection). Failures are ignored.
+export async function deleteImage(imageId) {
+  if (!imageId) return;
+  try {
+    await deleteDoc(doc(db, "images", imageId));
+  } catch (err) {
+    console.error(err);
+  }
+}
+
 export async function deleteThread(id) {
-  const replies = await getDocs(collection(db, "threads", id, "replies"));
+  const threadRef = doc(db, "threads", id);
+  const [thread, replies] = await Promise.all([getDoc(threadRef), getDocs(collection(db, "threads", id, "replies"))]);
+  const imageIds = [];
+  if (thread.exists() && thread.data().imageId) imageIds.push(thread.data().imageId);
+  replies.docs.forEach((r) => r.data().imageId && imageIds.push(r.data().imageId));
+
   await Promise.all(replies.docs.map((r) => deleteDoc(r.ref)));
-  await deleteDoc(doc(db, "threads", id));
+  await deleteDoc(threadRef);
+  await Promise.all(imageIds.map(deleteImage));
 }

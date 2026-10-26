@@ -689,3 +689,48 @@ body.forum-page.has-banner .account-corner {
         margin-right: 12px;
     }
 }
+
+/* ---------- Pictures in posts ---------- */
+.image-picker {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.forum-page .image-picker .forum-mod {
+    padding: 6px 14px;
+    font-size: 13px;
+}
+
+.image-picker[hidden],
+.image-preview[hidden],
+.post-image[hidden] {
+    display: none;
+}
+
+.image-preview {
+    align-self: flex-start;
+    max-width: 100%;
+    max-height: 200px;
+    border: 1px solid var(--glass-border);
+    border-radius: 12px;
+}
+
+.post-image {
+    display: block;
+    max-width: min(100%, 360px);
+    max-height: 300px;
+    margin-top: 12px;
+    object-fit: contain;
+    border: 1px solid var(--glass-border);
+    border-radius: 12px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+    cursor: zoom-in;
+}
+
+.post-image.expanded {
+    max-width: 100%;
+    max-height: none;
+    cursor: zoom-out;
+}
