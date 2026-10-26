@@ -29,6 +29,7 @@ import {
   postingBlockReason,
   deleteThread,
   deleteImage,
+  containsBlockedWord,
 } from "./site.js";
 
 let CATEGORIES = DEFAULT_FORUMS;
@@ -505,6 +506,12 @@ function buildForm({ withTitle, button, textPlaceholder, onSubmit, extraBlock })
     if (title) values.title = title.value.trim().slice(0, 100);
     if (!values.name || !values.text || (title && !values.title)) return;
 
+    // Blocked words (the admin is exempt). The Firestore rules enforce this too.
+    if (!isAdminUser(currentUser) && containsBlockedWord(`${values.name} ${values.title || ""} ${values.text}`)) {
+      status.textContent = "Your post contains a word that isn't allowed here. Please edit it and try again.";
+      return;
+    }
+
     // Basic client-side rate limit: one post per 10 seconds.
     if (Date.now() - lastPost < 10000) {
       status.textContent = "Slow down a little before posting again.";
@@ -532,7 +539,7 @@ function buildForm({ withTitle, button, textPlaceholder, onSubmit, extraBlock })
             ? "That picture is too big. Try a smaller one."
             : "Couldn't read that picture. Try a JPG, PNG, WebP or GIF."
           : err.code === "permission-denied"
-            ? "Couldn't post. Posting may be turned off, or your account may be muted."
+            ? "Couldn't post. Posting may be turned off, your account may be muted, or the post has a blocked word."
             : "Couldn't post. Try again.";
     } finally {
       btn.disabled = false;

@@ -31,6 +31,7 @@ export const DEFAULT_FORUMS = [
 
 export const settingsRef = doc(db, "site", "settings");
 export const forumsRef = doc(db, "site", "forums");
+export const wordFilterRef = doc(db, "site", "wordfilter");
 
 // ---------- Settings ----------
 let settings = { ...DEFAULT_SETTINGS };
@@ -99,6 +100,49 @@ export function onForums(cb) {
   forumListeners.add(cb);
   if (forumsLoaded) cb(forums);
   return () => forumListeners.delete(cb);
+}
+
+// ---------- Word filter ----------
+// The admin edits the list in the admin panel (Filter tab). It is stored as
+//   { words: ["word", ...], pattern: "word|other word" }
+// The Firestore rules read `pattern` and reject posts containing a listed word, so the
+// check can't be skipped. The browser runs the same check first to show a friendly message.
+let blockedWords = [];
+const wordFilterListeners = new Set();
+
+// Lowercase, keep only a-z and 0-9, everything else becomes a single space.
+// (The Firestore rules normalize text the same way.)
+export const normalizeText = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+onSnapshot(
+  wordFilterRef,
+  (snap) => {
+    const list = snap.exists() && Array.isArray(snap.data().words) ? snap.data().words : [];
+    blockedWords = list.map(normalizeText).filter((w) => w.length >= 2);
+    wordFilterListeners.forEach((cb) => cb(blockedWords));
+  },
+  (err) => console.error(err)
+);
+
+export const getBlockedWords = () => blockedWords;
+
+export function onWordFilter(cb) {
+  wordFilterListeners.add(cb);
+  cb(blockedWords);
+  return () => wordFilterListeners.delete(cb);
+}
+
+// True if `text` contains a blocked word (whole words only, so "class" is fine if "ass" is blocked).
+// With { inside: true } a blocked word also counts inside other words (used for usernames).
+export function containsBlockedWord(text, { inside = false } = {}) {
+  if (!blockedWords.length) return false;
+  const norm = normalizeText(text);
+  if (inside) {
+    const squashed = norm.replace(/ /g, "");
+    return blockedWords.some((w) => squashed.includes(w.replace(/ /g, "")));
+  }
+  const padded = ` ${norm} `;
+  return blockedWords.some((w) => padded.includes(` ${w} `));
 }
 
 // ---------- Muted state of the signed-in member ----------

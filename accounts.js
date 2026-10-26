@@ -19,6 +19,7 @@ import {
   writeBatch,
   serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { containsBlockedWord } from "./site.js";
 import {
   db,
   auth,
@@ -164,6 +165,10 @@ form.addEventListener("submit", async (e) => {
   if (mode === "signup") {
     if (!USERNAME_RE.test(username)) {
       statusEl.textContent = "Username: 3-20 characters, letters, numbers, and underscores only.";
+      return;
+    }
+    if (containsBlockedWord(username, { inside: true })) {
+      statusEl.textContent = "That username isn't allowed. Please choose another.";
       return;
     }
     if (password.length < 6) {

@@ -4,6 +4,7 @@
 //   Forums   - add / rename / reorder forums
 //   Members  - mute and unmute members
 //   Reports  - posts that members reported
+//   Filter   - blocked words (enforced by the Firestore rules)
 import {
   collection,
   doc,
@@ -21,7 +22,17 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { db, auth, isAdminUser } from "./firebase.js";
-import { settingsRef, forumsRef, onSettings, onForums, deleteThread } from "./site.js";
+import {
+  settingsRef,
+  forumsRef,
+  wordFilterRef,
+  onSettings,
+  onForums,
+  onWordFilter,
+  normalizeText,
+  containsBlockedWord,
+  deleteThread,
+} from "./site.js";
 
 const panel = document.getElementById("admin-panel");
 const expandBtn = document.getElementById("admin-minimized");
@@ -714,6 +725,81 @@ function buildReportsTab(tabButton) {
 }
 
 // ============================================================
+// Filter tab (blocked words)
+// ============================================================
+const MAX_WORDS = 500;
+const MAX_WORD_LENGTH = 40;
+
+function buildFilterTab() {
+  const node = el("section", "admin-tab");
+
+  const words = el("textarea");
+  words.rows = 8;
+  words.spellcheck = false;
+  words.placeholder = "One word or phrase per line";
+  const count = el("p", "admin-note");
+  const saveBtn = button("Save word list");
+  const actions = el("div", "admin-actions");
+  actions.append(saveBtn);
+
+  const test = inputEl("text", "Test a message (not saved)", 200);
+  const testResult = el("p", "admin-note");
+
+  node.append(
+    el(
+      "p",
+      "admin-note",
+      "Posts containing these words are rejected by the server. Matching ignores capital letters and punctuation, and only whole words count (blocking \"ass\" won't block \"class\"). Usernames are checked inside words too. Add spelling variants as separate lines. You're exempt as admin."
+    ),
+    words,
+    count,
+    actions,
+    el("hr", "admin-sep"),
+    test,
+    testResult
+  );
+
+  function fill(list) {
+    if (document.activeElement !== words) words.value = list.join("\n");
+    count.textContent = `${list.length} word${list.length === 1 ? "" : "s"} saved.`;
+    runTest();
+  }
+
+  function runTest() {
+    const text = test.value.trim();
+    testResult.textContent = !text ? "" : containsBlockedWord(text) ? "Would be blocked." : "Would be allowed.";
+  }
+  test.addEventListener("input", runTest);
+
+  saveBtn.addEventListener("click", async () => {
+    const lines = words.value.split("\n");
+    const list = [...new Set(lines.map(normalizeText).filter((w) => w.length >= 2))].sort();
+    if (list.length > MAX_WORDS) {
+      setStatus(`Too many words (max ${MAX_WORDS}).`);
+      return;
+    }
+    if (list.some((w) => w.length > MAX_WORD_LENGTH)) {
+      setStatus(`Each entry can be at most ${MAX_WORD_LENGTH} characters.`);
+      return;
+    }
+    saveBtn.disabled = true;
+    try {
+      // `pattern` is what the Firestore rules read: every word joined with "|".
+      await setDoc(wordFilterRef, { words: list, pattern: list.join("|"), updatedAt: serverTimestamp() });
+      words.value = list.join("\n");
+      setStatus(`Saved ${list.length} word${list.length === 1 ? "" : "s"}.`);
+    } catch (err) {
+      console.error(err);
+      setStatus("Couldn't save. This account may not be the admin.");
+    } finally {
+      saveBtn.disabled = false;
+    }
+  });
+
+  return { node, fill };
+}
+
+// ============================================================
 // Panel shell
 // ============================================================
 function loadMinimized() {
@@ -748,6 +834,7 @@ const bannerTab = buildBannerTab();
 const forumsTab = buildForumsTab();
 const membersTab = buildMembersTab();
 const reportsTab = buildReportsTab(reportsTabButton);
+const filterTab = buildFilterTab();
 
 const tabs = [
   ["settings", "Settings", settingsTab.node],
@@ -755,6 +842,7 @@ const tabs = [
   ["forums", "Forums", forumsTab.node],
   ["members", "Members", membersTab.node],
   ["reports", "Reports", reportsTab.node],
+  ["filter", "Filter", filterTab.node],
 ];
 
 function showTab(name) {
@@ -790,6 +878,7 @@ showTab(tabs.some((t) => t[0] === savedTab) ? savedTab : "settings");
 // Settings and forums are public data, so these can be wired up right away.
 onSettings((s) => settingsTab.fill(s));
 onForums((f) => forumsTab.fill(f));
+onWordFilter((list) => filterTab.fill(list));
 
 let isAdmin = false;
 let minimized = loadMinimized();
