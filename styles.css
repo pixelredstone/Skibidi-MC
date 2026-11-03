@@ -44,6 +44,14 @@ body::after {
     );
 }
 
+/* Pictures (e.g. images in forum posts) sit above the scanlines so they stay clean. */
+img,
+video,
+canvas {
+    position: relative;
+    z-index: 1001;
+}
+
 ::selection {
     background: var(--fg);
     color: #000000;
