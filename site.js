@@ -228,3 +228,32 @@ export async function copyText(text) {
     return ok;
   }
 }
+
+// ---------- Word filter ----------
+// Reads /site/wordfilter { pattern: "word|other word" } (same list the Firestore rules use).
+export const wordFilterRef = doc(db, "site", "wordfilter");
+let filterPattern = "";
+
+onSnapshot(
+  wordFilterRef,
+  (snap) => {
+    const p = snap.exists() ? snap.data().pattern : "";
+    filterPattern = typeof p === "string" ? p : "";
+  },
+  (err) => console.error(err)
+);
+
+// Default: whole-word match (for posts). { inside: true }: also matches inside longer text (for usernames).
+export function containsBlockedWord(text, { inside = false } = {}) {
+  if (!filterPattern) return false;
+  const lower = String(text).toLowerCase();
+  try {
+    if (inside) {
+      return new RegExp(`(${filterPattern})`).test(lower.replace(/[^a-z0-9]+/g, ""));
+    }
+    return new RegExp(`(?:^| )(${filterPattern})(?: |$)`).test(lower.replace(/[^a-z0-9]+/g, " "));
+  } catch (err) {
+    console.error(err);
+    return false;
+  }
+}
