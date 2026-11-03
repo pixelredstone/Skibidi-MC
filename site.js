@@ -6,6 +6,7 @@
 import {
   doc,
   collection,
+  getDoc,
   getDocs,
   deleteDoc,
   onSnapshot,
@@ -204,9 +205,24 @@ export function postingBlockReason(user) {
 }
 
 // ---------- Shared actions ----------
+// Deletes a picture document (admin only). Never throws: a missing picture isn't a problem.
+export async function deleteImage(id) {
+  if (!id) return;
+  try {
+    await deleteDoc(doc(db, "images", id));
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+// Deletes a thread, its replies, and every picture attached to them.
 export async function deleteThread(id) {
+  const threadSnap = await getDoc(doc(db, "threads", id));
   const replies = await getDocs(collection(db, "threads", id, "replies"));
+  const imageIds = replies.docs.map((r) => r.data().imageId);
+  if (threadSnap.exists()) imageIds.push(threadSnap.data().imageId);
   await Promise.all(replies.docs.map((r) => deleteDoc(r.ref)));
+  await Promise.all(imageIds.map(deleteImage));
   await deleteDoc(doc(db, "threads", id));
 }
 

@@ -16,6 +16,7 @@ import {
   orderBy,
   limit,
   onSnapshot,
+  getDoc,
   serverTimestamp,
   writeBatch,
   increment,
@@ -112,6 +113,90 @@ function avatar(name) {
   badge.style.background = AVATAR_COLORS[hash % AVATAR_COLORS.length];
   badge.setAttribute("aria-hidden", "true");
   return badge;
+}
+
+// ---------- Picture attachments ----------
+// Pictures are resized in the browser to a JPEG and stored as a data URL in /images/<id>.
+// A post points to its picture with an imageId field.
+const MAX_IMAGE_CHARS = 700000; // the Firestore rules allow up to 800,000
+const PICK_TYPES = /^image\/(jpeg|png|webp|gif)$/;
+const SAFE_IMAGE = /^data:image\/(jpeg|png|webp|gif);base64,/;
+const imageCache = new Map();
+
+function imageError(code) {
+  return Object.assign(new Error(code), { code });
+}
+
+// Turns a picked file into a resized JPEG data URL that fits under the size limit.
+async function processImage(file) {
+  if (!PICK_TYPES.test(file.type)) throw imageError("image-type");
+  if (file.size > 20 * 1024 * 1024) throw imageError("image-size");
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = () => reject(imageError("image-fail"));
+      i.src = url;
+    });
+    let maxSide = 1280;
+    let quality = 0.85;
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#ffffff"; // transparent PNGs get a white background
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const data = canvas.toDataURL("image/jpeg", quality);
+      if (data.length <= MAX_IMAGE_CHARS) return data;
+      quality = Math.max(0.5, quality - 0.1);
+      maxSide = Math.round(maxSide * 0.8);
+    }
+    throw imageError("image-size");
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function loadImageData(id) {
+  if (!imageCache.has(id)) {
+    imageCache.set(
+      id,
+      getDoc(doc(db, "images", id))
+        .then((snap) => {
+          const data = snap.exists() ? snap.data().data : null;
+          return typeof data === "string" && SAFE_IMAGE.test(data) ? data : null;
+        })
+        .catch((err) => {
+          console.error(err);
+          return null;
+        })
+    );
+  }
+  return imageCache.get(id).then((data) => {
+    if (!data) imageCache.delete(id);
+    return data;
+  });
+}
+
+// The picture shown inside a post. Click it to enlarge or shrink it.
+function postImage(id) {
+  const holder = el("div", "post-image-wrap");
+  loadImageData(id).then((src) => {
+    if (!src) {
+      holder.append(el("span", "thread-meta", "(picture unavailable)"));
+      return;
+    }
+    const img = el("img", "post-image");
+    img.alt = "Attached picture";
+    img.src = src;
+    img.addEventListener("click", () => img.classList.toggle("expanded"));
+    holder.append(img);
+  });
+  return holder;
 }
 
 // Left panel: "New thread" button + one link per forum. `active` is a category id (or null).
@@ -285,6 +370,7 @@ function buildPost(tag, className, data, actions) {
   for (const a of actions || []) if (a) meta.append(a);
   header.append(el("strong", null, data.name), meta);
   main.append(header, el("p", null, data.text));
+  if (typeof data.imageId === "string" && data.imageId) main.append(postImage(data.imageId));
   node.append(avatar(data.name), main);
   return node;
 }
@@ -345,12 +431,36 @@ function buildForm({ withTitle, button, textPlaceholder, onSubmit, extraBlock })
   text.rows = withTitle ? 5 : 3;
   text.required = true;
 
+  // Optional picture
+  let pickedFile = null;
+  const attach = el("div", "attach-row");
+  const pickBtn = el("button", "small-btn", "Attach picture");
+  pickBtn.type = "button";
+  const fileInput = el("input");
+  fileInput.type = "file";
+  fileInput.accept = "image/jpeg,image/png,image/webp,image/gif";
+  fileInput.hidden = true;
+  const fileLabel = el("span", "attach-name");
+  const removeBtn = el("button", "small-btn", "Remove");
+  removeBtn.type = "button";
+  removeBtn.hidden = true;
+  const setFile = (file) => {
+    pickedFile = file;
+    fileLabel.textContent = file ? file.name : "";
+    removeBtn.hidden = !file;
+    if (!file) fileInput.value = "";
+  };
+  pickBtn.addEventListener("click", () => fileInput.click());
+  fileInput.addEventListener("change", () => setFile(fileInput.files[0] || null));
+  removeBtn.addEventListener("click", () => setFile(null));
+  attach.append(pickBtn, fileLabel, removeBtn, fileInput);
+
   const btn = el("button", null, button);
   btn.type = "submit";
 
   form.append(name);
   if (title) form.append(title);
-  form.append(text, btn);
+  form.append(text, attach, btn);
 
   const status = el("p", "forum-status");
   wrap.append(form, notice, status);
@@ -383,18 +493,26 @@ function buildForm({ withTitle, button, textPlaceholder, onSubmit, extraBlock })
 
     btn.disabled = true;
     try {
+      if (pickedFile) values.imageData = await processImage(pickedFile);
       await onSubmit(values);
       lastPost = Date.now();
       if (!isMemberUser(currentUser)) saveName(values.name);
       text.value = "";
       if (title) title.value = "";
+      setFile(null);
       status.textContent = "";
     } catch (err) {
       console.error(err);
       status.textContent =
-        err.code === "permission-denied"
-          ? "Couldn't post. Posting may be turned off, or your account may be muted."
-          : "Couldn't post. Try again.";
+        err.code === "image-type"
+          ? "Pictures must be JPG, PNG, WebP or GIF."
+          : err.code === "image-size"
+            ? "That picture is too large. Try a smaller one."
+            : err.code === "image-fail"
+              ? "Couldn't read that picture. Try another file."
+              : err.code === "permission-denied"
+                ? "Couldn't post. Posting may be turned off, or your account may be muted."
+                : "Couldn't post. Try again.";
     } finally {
       btn.disabled = false;
     }
@@ -443,8 +561,17 @@ function showCategory(cat) {
     withTitle: true,
     button: "Post thread",
     textPlaceholder: "What do you want to say?",
-    onSubmit: async ({ name, title, text, uid }) => {
-      await addDoc(threadsRef, { category: cat.id, title, name, text, uid, createdAt: serverTimestamp() });
+    // The picture (if any) and the thread are saved together, or not at all.
+    onSubmit: async ({ name, title, text, uid, imageData }) => {
+      const batch = writeBatch(db);
+      const data = { category: cat.id, title, name, text, uid, createdAt: serverTimestamp() };
+      if (imageData) {
+        const imageRef = doc(collection(db, "images"));
+        batch.set(imageRef, { data: imageData, uid, createdAt: serverTimestamp() });
+        data.imageId = imageRef.id;
+      }
+      batch.set(doc(threadsRef), data);
+      await batch.commit();
       compose.hidden = true;
     },
   });
@@ -484,6 +611,7 @@ function showCategory(cat) {
       const body = el("div", "row-body");
       if (d.pinned) body.append(el("span", "thread-badge", "📌 "));
       if (d.locked) body.append(el("span", "thread-badge", "🔒 "));
+      if (d.imageId) body.append(el("span", "thread-badge", "🖼 "));
       const link = el("a", "thread-link", d.title);
       link.href = `#/t/${encodeURIComponent(t.id)}`;
       body.append(link, el("span", null, ` – ${String(d.text || "").replace(/\s+/g, " ")}`));
@@ -548,10 +676,16 @@ function showThread(id) {
     textPlaceholder: "Write a reply...",
     extraBlock: () => (thread && thread.data().locked && !loggedIn ? "🔒 This thread is locked. Nobody can reply right now." : ""),
     // The reply and the thread's "latest reply" fields are saved together, or not at all.
-    onSubmit: async ({ name, text, uid }) => {
+    onSubmit: async ({ name, text, uid, imageData }) => {
       const replyRef = doc(collection(db, "threads", id, "replies"));
       const batch = writeBatch(db);
-      batch.set(replyRef, { name, text, uid, createdAt: serverTimestamp() });
+      const reply = { name, text, uid, createdAt: serverTimestamp() };
+      if (imageData) {
+        const imageRef = doc(collection(db, "images"));
+        batch.set(imageRef, { data: imageData, uid, createdAt: serverTimestamp() });
+        reply.imageId = imageRef.id;
+      }
+      batch.set(replyRef, reply);
       batch.update(doc(db, "threads", id), {
         lastReplyAt: serverTimestamp(),
         lastReplyId: replyRef.id,
@@ -565,10 +699,11 @@ function showThread(id) {
   view.append(postBox, status, replyList, replyForm);
 
   // Admin: delete a reply and keep the thread's reply count in step.
-  function deleteReply(replyId, t) {
+  function deleteReply(replyId, t, imageId) {
     const base = typeof t.replyCount === "number" ? t.replyCount : replies.length;
     const batch = writeBatch(db);
     batch.delete(doc(db, "threads", id, "replies", replyId));
+    if (imageId) batch.delete(doc(db, "images", imageId));
     batch.update(doc(db, "threads", id), { replyCount: Math.max(0, base - 1) });
     return batch.commit();
   }
@@ -617,7 +752,7 @@ function showThread(id) {
     for (const r of replies) {
       const rd = r.data();
       const actions = loggedIn
-        ? [deleteButton("Delete this reply?", () => deleteReply(r.id, t), status)]
+        ? [deleteButton("Delete this reply?", () => deleteReply(r.id, t, rd.imageId), status)]
         : [reportButton({ threadId: id, replyId: r.id, threadTitle: t.title, author: rd.name, authorUid: rd.uid, text: rd.text }, status)];
       replyList.append(buildPost("li", "forum-post", rd, actions));
     }

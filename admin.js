@@ -24,7 +24,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { db, auth, isAdminUser } from "./firebase.js";
-import { settingsRef, forumsRef, joinRef, onSettings, onForums, onJoin, deleteThread } from "./site.js";
+import { settingsRef, forumsRef, joinRef, onSettings, onForums, onJoin, deleteThread, deleteImage } from "./site.js";
 
 const panel = document.getElementById("admin-panel");
 const expandBtn = document.getElementById("admin-minimized");
@@ -848,7 +848,11 @@ function buildReportsTab(tabButton) {
     try {
       if (r.kind === "thread") await deleteThread(r.threadId);
       else {
-        await deleteDoc(doc(db, "threads", r.threadId, "replies", r.replyId));
+        const replyRef = doc(db, "threads", r.threadId, "replies", r.replyId);
+        const replySnap = await getDoc(replyRef);
+        const imageId = replySnap.exists() ? replySnap.data().imageId : null;
+        await deleteDoc(replyRef);
+        await deleteImage(imageId);
         await adjustReplyCount(r.threadId, -1);
       }
       const same = reports.filter(

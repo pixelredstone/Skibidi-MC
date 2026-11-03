@@ -590,6 +590,40 @@ body.forum-page.has-banner .account-corner {
     margin: 8px 0 0;
 }
 
+/* ---------- Picture attachments ---------- */
+.attach-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+
+.attach-name {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--fg-dim);
+    font-size: 13px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.post-image-wrap {
+    margin-top: 10px;
+}
+
+.post-image {
+    display: block;
+    max-width: 100%;
+    max-height: 320px;
+    border: 1px solid var(--border);
+    cursor: zoom-in;
+}
+
+.post-image.expanded {
+    max-height: none;
+    cursor: zoom-out;
+}
+
 /* ---------- How to join page ---------- */
 .join-page .forum-heading::before {
     content: "$ ";
