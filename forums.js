@@ -1,6 +1,6 @@
 // Forums: categories -> threads -> replies, stored in Firestore.
 // Routes (hash based, so it works as a single static page):
-//   forums.html            -> list of forums
+//   forums.html            -> opens the first forum
 //   forums.html#/c/<id>    -> threads in one forum
 //   forums.html#/t/<id>    -> one thread with its replies
 // The list of forums comes from the admin panel (site/forums in Firestore).
@@ -187,26 +187,23 @@ function avatar(name) {
   return badge;
 }
 
-// Left panel: "New thread" button + one link per forum. `active` is "home" or a category id.
+// Left panel: "New thread" button + one link per forum. `active` is a category id (or null).
 function renderSidebar(active) {
   sidebar.textContent = "";
 
   const compose = el("button", "compose-btn");
   compose.type = "button";
-  compose.append(el("span", "compose-icon", "✎"), el("span", null, "New thread"));
+  compose.append(el("span", "compose-icon", "+"), el("span", null, "New thread"));
   compose.addEventListener("click", startCompose);
   sidebar.append(compose);
 
   const list = el("ul", "sidebar-list");
-  const items = [
-    { id: "home", icon: "🏠", name: "All forums", href: "#/" },
-    ...CATEGORIES.map((c) => ({ id: c.id, icon: c.icon, name: c.name, href: `#/c/${c.id}` })),
-  ];
+  const items = CATEGORIES.map((c) => ({ id: c.id, name: c.name, href: `#/c/${c.id}` }));
   for (const item of items) {
     const li = el("li");
     const a = el("a", "sidebar-link");
     a.href = item.href;
-    a.append(el("span", "sidebar-icon", item.icon), el("span", null, item.name));
+    a.append(el("span", null, item.name));
     if (item.id === active) {
       a.classList.add("active");
       a.setAttribute("aria-current", "page");
@@ -294,7 +291,7 @@ function threadControls(id, data, statusEl) {
   select.setAttribute("aria-label", "Move thread to another forum");
   select.append(new Option("Move to…", ""));
   for (const c of CATEGORIES) {
-    if (c.id !== data.category) select.append(new Option(`${c.icon} ${c.name}`, c.id));
+    if (c.id !== data.category) select.append(new Option(c.name, c.id));
   }
   select.addEventListener("change", async () => {
     if (!select.value) return;
@@ -559,23 +556,9 @@ function buildForm({ withTitle, button, textPlaceholder, onSubmit, extraBlock })
 }
 
 // ---------- views ----------
-function showHome() {
-  currentCategoryId = null;
-  renderSidebar("home");
-  heading.textContent = "Forums";
-  view.textContent = "";
-  addReadOnlyNote(view);
-
-  const grid = el("div", "forum-grid");
-  for (const c of CATEGORIES) {
-    const a = el("a", "forum-card");
-    a.href = `#/c/${c.id}`;
-    const info = el("div");
-    info.append(el("h2", null, c.name), el("p", null, c.desc));
-    a.append(el("span", "forum-card-icon", c.icon), info);
-    grid.append(a);
-  }
-  view.append(grid);
+// There is no "all forums" page: anything that isn't a forum or a thread opens the first forum.
+function goToFirstForum() {
+  location.replace(`#/c/${CATEGORIES[0].id}`);
 }
 
 function showCategory(cat) {
@@ -583,7 +566,6 @@ function showCategory(cat) {
   renderSidebar(cat.id);
   heading.textContent = cat.name;
   view.textContent = "";
-  view.append(el("p", "forum-desc", cat.desc));
   addReadOnlyNote(view);
 
   const status = el("p", "forum-status");
@@ -752,7 +734,7 @@ function showThread(id) {
           "Delete this thread and all its replies?",
           async () => {
             await deleteThread(id);
-            location.hash = cat ? `#/c/${cat.id}` : "#/";
+            location.hash = `#/c/${(cat || CATEGORIES[0]).id}`;
           },
           status
         )
@@ -823,11 +805,11 @@ function route() {
   if (parts[0] === "c") {
     const cat = CATEGORIES.find((c) => c.id === parts[1]);
     if (cat) showCategory(cat);
-    else showHome();
+    else goToFirstForum();
   } else if (parts[0] === "t" && parts[1]) {
     showThread(decodeURIComponent(parts[1]));
   } else {
-    showHome();
+    goToFirstForum();
   }
   window.scrollTo(0, 0);
 }

@@ -391,19 +391,16 @@ function buildForumsTab() {
   const note = el("p", "admin-note");
   const saveBtn = button("Save forums");
 
-  const newIcon = inputEl("text", "🙂", 4);
-  newIcon.className = "admin-icon-input";
   const newName = inputEl("text", "New forum name", 30);
-  const newDesc = inputEl("text", "Short description", 100);
   const addBtn = button("Add forum");
   const addRow = el("div", "admin-row");
-  addRow.append(newIcon, newName, newDesc, addBtn);
+  addRow.append(newName, addBtn);
 
   const actions = el("div", "admin-actions");
   actions.append(saveBtn);
 
   node.append(
-    el("p", "admin-note", "Rename or reorder forums, or add new ones. Press Save to apply."),
+    el("p", "admin-note", "Rename, reorder or add forums. Press Save to apply."),
     list,
     el("strong", null, "Add a forum"),
     addRow,
@@ -424,25 +421,10 @@ function buildForumsTab() {
     draft.forEach((f, i) => {
       const li = el("li", "admin-row");
 
-      const icon = inputEl("text", "🙂", 4);
-      icon.className = "admin-icon-input";
-      icon.value = f.icon;
-      icon.addEventListener("input", () => {
-        f.icon = icon.value.trim() || "💬";
-        markDirty(true);
-      });
-
       const name = inputEl("text", "Name", 30);
       name.value = f.name;
       name.addEventListener("input", () => {
         f.name = name.value.trim() || f.name;
-        markDirty(true);
-      });
-
-      const desc = inputEl("text", "Description", 100);
-      desc.value = f.desc;
-      desc.addEventListener("input", () => {
-        f.desc = desc.value.trim();
         markDirty(true);
       });
 
@@ -456,7 +438,7 @@ function buildForumsTab() {
       const remove = button("✕", () => removeForum(i));
       remove.title = "Remove this forum (only works when it has no threads)";
 
-      li.append(icon, name, desc, up, down, remove);
+      li.append(name, up, down, remove);
       list.append(li);
     });
   }
@@ -510,15 +492,8 @@ function buildForumsTab() {
       setStatus("Give the new forum a name.");
       return;
     }
-    draft.push({
-      id: slugify(name),
-      icon: newIcon.value.trim() || "💬",
-      name,
-      desc: newDesc.value.trim(),
-    });
-    newIcon.value = "";
+    draft.push({ id: slugify(name), name });
     newName.value = "";
-    newDesc.value = "";
     markDirty(true);
     render();
   });
@@ -526,7 +501,7 @@ function buildForumsTab() {
   saveBtn.addEventListener("click", async () => {
     saveBtn.disabled = true;
     try {
-      await setDoc(forumsRef, { list: draft.map((f) => ({ id: f.id, icon: f.icon, name: f.name, desc: f.desc })) });
+      await setDoc(forumsRef, { list: draft.map((f) => ({ id: f.id, name: f.name })) });
       markDirty(false);
       setStatus("Forums saved.");
     } catch (err) {

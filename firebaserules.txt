@@ -1,0 +1,193 @@
+rules_version = '2';
+
+// Firestore rules for Skibidi MC.
+// Paste this whole file into Firebase console > Firestore Database > Rules, then Publish.
+// It replaces your existing rules and covers every collection the site uses.
+// If you ever change ADMIN_EMAIL in firebase.js, change it below too.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- helpers ----------
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && request.auth.token.email != null
+        && request.auth.token.email.lower() == 'thusgappy@gmail.com';
+    }
+
+    // Muted members have a document at /banned/<their uid>.
+    function isMuted() {
+      return exists(/databases/$(database)/documents/banned/$(request.auth.uid));
+    }
+
+    // Read-only / maintenance mode is a flag on /site/settings.
+    function readOnly() {
+      return exists(/databases/$(database)/documents/site/settings)
+        && get(/databases/$(database)/documents/site/settings).data.get('readOnly', false) == true;
+    }
+
+    // The admin can always post; members can't while muted or in read-only mode.
+    function canPost() {
+      return isAdmin() || (signedIn() && !isMuted() && !readOnly());
+    }
+
+    // ---------- word filter ----------
+    // The admin edits the list in the admin panel (Filter tab), which saves /site/wordfilter
+    // with a "pattern" like "word|other word". Nothing here needs editing to add or remove words.
+    function filterPattern() {
+      return exists(/databases/$(database)/documents/site/wordfilter)
+        ? get(/databases/$(database)/documents/site/wordfilter).data.get('pattern', '')
+        : '';
+    }
+
+    // Posts: lowercase, everything except a-z/0-9 becomes a single space, then look for a
+    // whole word (the text is padded with spaces so words at the start/end are found too).
+    function hasBlockedWord(s) {
+      let p = filterPattern();
+      return p.size() > 0
+        && (' ' + s.lower().replace('[^a-z0-9]+', ' ') + ' ').matches('.* (' + p + ') .*');
+    }
+
+    // Usernames: also blocked when the word appears inside a longer name.
+    function nameHasBlockedWord(s) {
+      let p = filterPattern();
+      return p.size() > 0
+        && s.lower().replace('[^a-z0-9]+', '').matches('.*(' + p + ').*');
+    }
+
+    function validPost() {
+      let d = request.resource.data;
+      return d.uid == request.auth.uid
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 24
+        && d.text is string && d.text.size() > 0 && d.text.size() <= 2000
+        && d.createdAt == request.time
+        && (isAdmin() || !hasBlockedWord(d.name + ' ' + d.text));
+    }
+
+    // A post may optionally point at a picture in /images (its document id).
+    function validImageId() {
+      let d = request.resource.data;
+      return !('imageId' in d.keys())
+        || (d.imageId is string && d.imageId.size() > 0 && d.imageId.size() <= 40);
+    }
+
+    // ---------- site content (settings, forums list, announcement) ----------
+    match /site/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /announcementHistory/{id} {
+      allow read, write: if isAdmin();
+    }
+
+    // ---------- members ----------
+    match /usernames/{name} {
+      allow create: if signedIn()
+        && !nameHasBlockedWord(name)
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'createdAt']);
+    }
+
+    match /users/{uid} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['username', 'createdAt'])
+        && request.resource.data.username is string
+        && !nameHasBlockedWord(request.resource.data.username);
+    }
+
+    // Muted members. Only the admin can change the list; a member can read their own entry.
+    match /banned/{uid} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow write: if isAdmin();
+    }
+
+    // ---------- forums ----------
+    match /threads/{threadId} {
+      allow read: if true;
+
+      allow create: if canPost()
+        && validPost()
+        && validImageId()
+        && request.resource.data.keys().hasOnly(['category', 'title', 'name', 'text', 'uid', 'imageId', 'createdAt'])
+        && request.resource.data.category is string
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 100
+        && (isAdmin() || !hasBlockedWord(request.resource.data.title));
+
+      // Pin, lock, move and delete are admin-only.
+      allow update, delete: if isAdmin();
+
+      match /replies/{replyId} {
+        allow read: if true;
+
+        allow create: if canPost()
+          && validPost()
+          && validImageId()
+          && request.resource.data.keys().hasOnly(['name', 'text', 'uid', 'imageId', 'createdAt'])
+          && (isAdmin()
+              || !get(/databases/$(database)/documents/threads/$(threadId)).data.get('locked', false));
+
+        allow delete: if isAdmin();
+      }
+    }
+
+    // ---------- pictures attached to forum posts ----------
+    // Each picture is a resized JPEG stored as a data URL string (about 700,000 characters max).
+    match /images/{imageId} {
+      allow read: if true;
+
+      allow create: if canPost()
+        && request.resource.data.keys().hasOnly(['data', 'uid', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.data is string
+        && request.resource.data.data.size() > 0
+        && request.resource.data.data.size() <= 800000
+        && request.resource.data.data.matches('^data:image/.*')
+        && request.resource.data.createdAt == request.time;
+
+      // Pictures are removed together with their post, by the admin.
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    // ---------- reports ----------
+    // Document ids look like <threadId>_<replyId or "op">_<reporter uid>, so one report per member per post.
+    match /reports/{reportId} {
+      allow read, update, delete: if isAdmin();
+
+      allow create: if signedIn()
+        && !isMuted()
+        && reportId.matches('.*_' + request.auth.uid)
+        && request.resource.data.reporterUid == request.auth.uid
+        && request.resource.data.kind in ['thread', 'reply']
+        && request.resource.data.keys().hasOnly([
+             'kind', 'threadId', 'replyId', 'threadTitle', 'author', 'authorUid',
+             'excerpt', 'reason', 'reporterUid', 'reporterName', 'createdAt'])
+        && request.resource.data.excerpt.size() <= 200
+        && request.resource.data.reason.size() <= 200
+        && request.resource.data.createdAt == request.time;
+    }
+
+    // ---------- old shared comment section (comments.js) ----------
+    match /comments/{id} {
+      allow read: if true;
+      allow create: if !readOnly()
+        && request.resource.data.keys().hasOnly(['name', 'text', 'createdAt'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 24
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() <= 500
+        && !hasBlockedWord(request.resource.data.name + ' ' + request.resource.data.text);
+      allow delete: if isAdmin();
+    }
+  }
+}

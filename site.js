@@ -22,11 +22,11 @@ export const DEFAULT_SETTINGS = {
 };
 
 export const DEFAULT_FORUMS = [
-  { id: "general", icon: "💬", name: "General", desc: "Talk about anything Skibidi MC." },
-  { id: "showcases", icon: "🖼️", name: "Showcases", desc: "Show off your builds, screenshots, and creations." },
-  { id: "development", icon: "🛠️", name: "Development", desc: "Mods, datapacks, tools, and server development." },
-  { id: "bug-reports", icon: "🐞", name: "Bug Reports", desc: "Found something broken? Tell us here." },
-  { id: "off-topic", icon: "🎲", name: "Off-topic", desc: "Everything else." },
+  { id: "general", name: "General" },
+  { id: "showcases", name: "Showcases" },
+  { id: "development", name: "Development" },
+  { id: "bug-reports", name: "Bug Reports" },
+  { id: "off-topic", name: "Off-topic" },
 ];
 
 export const settingsRef = doc(db, "site", "settings");
@@ -71,12 +71,7 @@ function cleanForums(data) {
   if (!list) return DEFAULT_FORUMS;
   const clean = list
     .filter((f) => f && typeof f.id === "string" && f.id && typeof f.name === "string" && f.name)
-    .map((f) => ({
-      id: f.id,
-      icon: typeof f.icon === "string" && f.icon ? f.icon : "💬",
-      name: f.name,
-      desc: typeof f.desc === "string" ? f.desc : "",
-    }));
+    .map((f) => ({ id: f.id, name: f.name }));
   return clean.length ? clean : DEFAULT_FORUMS;
 }
 
