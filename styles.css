@@ -654,9 +654,15 @@ body.has-banner .account-corner {
     min-width: 0;
 }
 
-#admin-panel .admin-row .admin-icon-input {
-    flex: 0 0 56px;
-    text-align: center;
+#admin-panel .admin-row input[type="url"] {
+    flex: 1 1 110px;
+    width: auto;
+    min-width: 0;
+}
+
+.admin-small-check {
+    font-size: 0.85rem;
+    font-weight: 400;
 }
 
 #admin-panel option {

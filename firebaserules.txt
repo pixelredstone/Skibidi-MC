@@ -121,8 +121,24 @@ service cloud.firestore {
         && request.resource.data.title.size() <= 100
         && (isAdmin() || !hasBlockedWord(request.resource.data.title));
 
-      // Pin, lock, move and delete are admin-only.
-      allow update, delete: if isAdmin();
+      // A member who posts a reply may bump the thread's reply count and "last reply" time,
+      // but only in the same batch as a brand-new reply of their own (checked with getAfter).
+      function validReplyBump() {
+        let d = request.resource.data;
+        let old = resource.data;
+        return d.diff(old).affectedKeys().hasOnly(['lastReplyAt', 'lastReplyId', 'replyCount'])
+          && !old.get('locked', false)
+          && d.lastReplyAt == request.time
+          && d.lastReplyId is string
+          && d.replyCount == old.get('replyCount', 0) + 1
+          && !exists(/databases/$(database)/documents/threads/$(threadId)/replies/$(d.lastReplyId))
+          && existsAfter(/databases/$(database)/documents/threads/$(threadId)/replies/$(d.lastReplyId))
+          && getAfter(/databases/$(database)/documents/threads/$(threadId)/replies/$(d.lastReplyId)).data.uid == request.auth.uid;
+      }
+
+      // Pin, lock, move and delete are admin-only. Members can only do the reply bump above.
+      allow update: if isAdmin() || (canPost() && validReplyBump());
+      allow delete: if isAdmin();
 
       match /replies/{replyId} {
         allow read: if true;

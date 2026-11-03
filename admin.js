@@ -1,17 +1,19 @@
 // Admin panel (only visible to the admin account). Tabs:
 //   Settings - server address, Discord link, welcome text, read-only mode
 //   Banner   - announcement editor (type, link, expiry) + short history
+//   Join     - the How to join page (version, mod loader, modpack link, steps, mod list)
 //   Forums   - add / rename / reorder forums
 //   Members  - mute and unmute members
 //   Reports  - posts that members reported
-//   Filter   - blocked words (enforced by the Firestore rules)
 import {
   collection,
   doc,
   addDoc,
   setDoc,
   deleteDoc,
+  getDoc,
   getDocs,
+  updateDoc,
   query,
   where,
   orderBy,
@@ -22,17 +24,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { db, auth, isAdminUser } from "./firebase.js";
-import {
-  settingsRef,
-  forumsRef,
-  wordFilterRef,
-  onSettings,
-  onForums,
-  onWordFilter,
-  normalizeText,
-  containsBlockedWord,
-  deleteThread,
-} from "./site.js";
+import { settingsRef, forumsRef, joinRef, onSettings, onForums, onJoin, deleteThread } from "./site.js";
 
 const panel = document.getElementById("admin-panel");
 const expandBtn = document.getElementById("admin-minimized");
@@ -84,6 +76,18 @@ function setStatus(text) {
 
 function formatDate(ts) {
   return ts && ts.toDate ? ts.toDate().toLocaleString() : "just now";
+}
+
+// Keeps a thread's reply count in step after the admin deletes a reply.
+async function adjustReplyCount(threadId, delta) {
+  try {
+    const ref = doc(db, "threads", threadId);
+    const snap = await getDoc(ref);
+    const n = snap.exists() ? snap.data().replyCount : undefined;
+    if (typeof n === "number") await updateDoc(ref, { replyCount: Math.max(0, n + delta) });
+  } catch (err) {
+    console.error(err);
+  }
 }
 
 const TYPE_LABELS = { info: "Info", warning: "Warning", event: "Event" };
@@ -399,13 +403,49 @@ function buildForumsTab() {
   const actions = el("div", "admin-actions");
   actions.append(saveBtn);
 
+  // One-time tidy-up: counts replies for every thread and stores the count + latest reply time.
+  const recalcBtn = button("Recalculate reply counts", recalcCounts);
+  const recalcActions = el("div", "admin-actions");
+  recalcActions.append(recalcBtn);
+
+  async function recalcCounts() {
+    recalcBtn.disabled = true;
+    try {
+      const threads = await getDocs(query(collection(db, "threads"), limit(500)));
+      let done = 0;
+      for (const t of threads.docs) {
+        const replies = await getDocs(
+          query(collection(db, "threads", t.id, "replies"), orderBy("createdAt", "asc"), limit(1000))
+        );
+        const data = { replyCount: replies.size };
+        const last = replies.docs[replies.size - 1];
+        if (last && last.data().createdAt) data.lastReplyAt = last.data().createdAt;
+        await updateDoc(t.ref, data);
+        done++;
+      }
+      setStatus(`Updated ${done} thread${done === 1 ? "" : "s"}.`);
+    } catch (err) {
+      console.error(err);
+      setStatus("Couldn't update the counts. This account may not be the admin.");
+    } finally {
+      recalcBtn.disabled = false;
+    }
+  }
+
   node.append(
     el("p", "admin-note", "Rename, reorder or add forums. Press Save to apply."),
     list,
     el("strong", null, "Add a forum"),
     addRow,
     note,
-    actions
+    actions,
+    el("hr", "admin-sep"),
+    el(
+      "p",
+      "admin-note",
+      "Run this once so older threads show the right reply count and sort by their latest reply."
+    ),
+    recalcActions
   );
 
   let draft = [];
@@ -522,6 +562,185 @@ function buildForumsTab() {
 }
 
 // ============================================================
+// Join tab (the How to join page)
+// ============================================================
+function buildJoinTab() {
+  const node = el("section", "admin-tab");
+
+  const version = inputEl("text", "1.21.1", 30);
+  const loader = inputEl("text", "Fabric 0.16.5", 40);
+  const modpackUrl = inputEl("url", "https://... (optional)", 300);
+  const steps = el("textarea");
+  steps.placeholder = "Instructions shown on the How to join page";
+  steps.maxLength = 1500;
+  steps.rows = 6;
+
+  const list = el("ul", "admin-list");
+  const note = el("p", "admin-note");
+  const saveBtn = button("Save join info");
+
+  const newName = inputEl("text", "Mod name", 60);
+  const newUrl = inputEl("url", "Download link (optional)", 300);
+  const addBtn = button("Add mod");
+  const addRow = el("div", "admin-row");
+  addRow.append(newName, newUrl, addBtn);
+
+  const actions = el("div", "admin-actions");
+  actions.append(saveBtn);
+
+  node.append(
+    el("p", "admin-note", "This fills the How to join page. Press Save and visitors see the change right away."),
+    field("Minecraft version", version),
+    field("Mod loader (name and version)", loader),
+    field("Modpack download link", modpackUrl),
+    field("Instructions", steps),
+    el("strong", null, "Mods"),
+    list,
+    el("strong", null, "Add a mod"),
+    addRow,
+    note,
+    actions
+  );
+
+  let draft = []; // { name, url, optional }
+  let dirty = false;
+
+  function markDirty(value) {
+    dirty = value;
+    note.textContent = dirty ? "You have unsaved changes." : "";
+  }
+
+  for (const input of [version, loader, modpackUrl, steps]) {
+    input.addEventListener("input", () => markDirty(true));
+  }
+
+  function render() {
+    list.textContent = "";
+    if (!draft.length) {
+      list.append(el("li", "admin-note", "No mods listed. Add the ones players need below."));
+      return;
+    }
+    draft.forEach((m, i) => {
+      const li = el("li", "admin-row");
+
+      const name = inputEl("text", "Mod name", 60);
+      name.value = m.name;
+      name.addEventListener("input", () => {
+        m.name = name.value;
+        markDirty(true);
+      });
+
+      const url = inputEl("url", "Download link (optional)", 300);
+      url.value = m.url;
+      url.addEventListener("input", () => {
+        m.url = url.value;
+        markDirty(true);
+      });
+
+      const optionalLabel = el("label", "admin-check admin-small-check");
+      const optional = el("input");
+      optional.type = "checkbox";
+      optional.checked = !!m.optional;
+      optional.addEventListener("change", () => {
+        m.optional = optional.checked;
+        markDirty(true);
+      });
+      optionalLabel.append(optional, el("span", null, "Optional"));
+
+      const up = button("↑", () => move(i, -1));
+      const down = button("↓", () => move(i, 1));
+      up.disabled = i === 0;
+      down.disabled = i === draft.length - 1;
+      up.title = "Move up";
+      down.title = "Move down";
+
+      const remove = button("✕", () => {
+        draft.splice(i, 1);
+        markDirty(true);
+        render();
+      });
+      remove.title = "Remove this mod";
+
+      li.append(name, url, optionalLabel, up, down, remove);
+      list.append(li);
+    });
+  }
+
+  function move(i, delta) {
+    const j = i + delta;
+    if (j < 0 || j >= draft.length) return;
+    [draft[i], draft[j]] = [draft[j], draft[i]];
+    markDirty(true);
+    render();
+  }
+
+  addBtn.addEventListener("click", () => {
+    const name = newName.value.trim();
+    if (!name) {
+      setStatus("Give the mod a name.");
+      return;
+    }
+    draft.push({ name, url: newUrl.value.trim(), optional: false });
+    newName.value = "";
+    newUrl.value = "";
+    markDirty(true);
+    render();
+  });
+
+  saveBtn.addEventListener("click", async () => {
+    const modpack = modpackUrl.value.trim();
+    if (modpack && !/^https?:\/\//i.test(modpack)) {
+      setStatus("The modpack link must start with https://");
+      return;
+    }
+    const mods = [];
+    for (const m of draft) {
+      const name = m.name.trim();
+      if (!name) {
+        setStatus("Every mod needs a name. Fill it in or remove the empty row.");
+        return;
+      }
+      const url = m.url.trim();
+      if (url && !/^https?:\/\//i.test(url)) {
+        setStatus(`The link for "${name}" must start with https://`);
+        return;
+      }
+      mods.push({ name, url, optional: !!m.optional });
+    }
+
+    saveBtn.disabled = true;
+    try {
+      await setDoc(joinRef, {
+        version: version.value.trim(),
+        loader: loader.value.trim(),
+        modpackUrl: modpack,
+        steps: steps.value.trim(),
+        mods,
+      });
+      markDirty(false);
+      setStatus("Join info saved.");
+    } catch (err) {
+      console.error(err);
+      setStatus("Couldn't save. This account may not be the admin.");
+    } finally {
+      saveBtn.disabled = false;
+    }
+  });
+
+  function fill(j) {
+    if (dirty) return; // don't overwrite unsaved edits
+    version.value = j.version;
+    loader.value = j.loader;
+    modpackUrl.value = j.modpackUrl;
+    steps.value = j.steps;
+    draft = j.mods.map((m) => ({ ...m }));
+    render();
+  }
+
+  return { node, fill };
+}
+
+// ============================================================
 // Members tab
 // ============================================================
 function buildMembersTab() {
@@ -628,7 +847,10 @@ function buildReportsTab(tabButton) {
     if (!confirm(r.kind === "thread" ? "Delete this thread and all its replies?" : "Delete this reply?")) return;
     try {
       if (r.kind === "thread") await deleteThread(r.threadId);
-      else await deleteDoc(doc(db, "threads", r.threadId, "replies", r.replyId));
+      else {
+        await deleteDoc(doc(db, "threads", r.threadId, "replies", r.replyId));
+        await adjustReplyCount(r.threadId, -1);
+      }
       const same = reports.filter(
         (x) => x.threadId === r.threadId && (r.kind === "thread" || x.replyId === r.replyId)
       );
@@ -700,81 +922,6 @@ function buildReportsTab(tabButton) {
 }
 
 // ============================================================
-// Filter tab (blocked words)
-// ============================================================
-const MAX_WORDS = 500;
-const MAX_WORD_LENGTH = 40;
-
-function buildFilterTab() {
-  const node = el("section", "admin-tab");
-
-  const words = el("textarea");
-  words.rows = 8;
-  words.spellcheck = false;
-  words.placeholder = "One word or phrase per line";
-  const count = el("p", "admin-note");
-  const saveBtn = button("Save word list");
-  const actions = el("div", "admin-actions");
-  actions.append(saveBtn);
-
-  const test = inputEl("text", "Test a message (not saved)", 200);
-  const testResult = el("p", "admin-note");
-
-  node.append(
-    el(
-      "p",
-      "admin-note",
-      "Posts containing these words are rejected by the server. Matching ignores capital letters and punctuation, and only whole words count (blocking \"ass\" won't block \"class\"). Usernames are checked inside words too. Add spelling variants as separate lines. You're exempt as admin."
-    ),
-    words,
-    count,
-    actions,
-    el("hr", "admin-sep"),
-    test,
-    testResult
-  );
-
-  function fill(list) {
-    if (document.activeElement !== words) words.value = list.join("\n");
-    count.textContent = `${list.length} word${list.length === 1 ? "" : "s"} saved.`;
-    runTest();
-  }
-
-  function runTest() {
-    const text = test.value.trim();
-    testResult.textContent = !text ? "" : containsBlockedWord(text) ? "Would be blocked." : "Would be allowed.";
-  }
-  test.addEventListener("input", runTest);
-
-  saveBtn.addEventListener("click", async () => {
-    const lines = words.value.split("\n");
-    const list = [...new Set(lines.map(normalizeText).filter((w) => w.length >= 2))].sort();
-    if (list.length > MAX_WORDS) {
-      setStatus(`Too many words (max ${MAX_WORDS}).`);
-      return;
-    }
-    if (list.some((w) => w.length > MAX_WORD_LENGTH)) {
-      setStatus(`Each entry can be at most ${MAX_WORD_LENGTH} characters.`);
-      return;
-    }
-    saveBtn.disabled = true;
-    try {
-      // `pattern` is what the Firestore rules read: every word joined with "|".
-      await setDoc(wordFilterRef, { words: list, pattern: list.join("|"), updatedAt: serverTimestamp() });
-      words.value = list.join("\n");
-      setStatus(`Saved ${list.length} word${list.length === 1 ? "" : "s"}.`);
-    } catch (err) {
-      console.error(err);
-      setStatus("Couldn't save. This account may not be the admin.");
-    } finally {
-      saveBtn.disabled = false;
-    }
-  });
-
-  return { node, fill };
-}
-
-// ============================================================
 // Panel shell
 // ============================================================
 function loadMinimized() {
@@ -806,18 +953,18 @@ reportsTabButton.type = "button";
 
 const settingsTab = buildSettingsTab();
 const bannerTab = buildBannerTab();
+const joinTab = buildJoinTab();
 const forumsTab = buildForumsTab();
 const membersTab = buildMembersTab();
 const reportsTab = buildReportsTab(reportsTabButton);
-const filterTab = buildFilterTab();
 
 const tabs = [
   ["settings", "Settings", settingsTab.node],
   ["banner", "Banner", bannerTab.node],
+  ["join", "Join", joinTab.node],
   ["forums", "Forums", forumsTab.node],
   ["members", "Members", membersTab.node],
   ["reports", "Reports", reportsTab.node],
-  ["filter", "Filter", filterTab.node],
 ];
 
 function showTab(name) {
@@ -853,7 +1000,7 @@ showTab(tabs.some((t) => t[0] === savedTab) ? savedTab : "settings");
 // Settings and forums are public data, so these can be wired up right away.
 onSettings((s) => settingsTab.fill(s));
 onForums((f) => forumsTab.fill(f));
-onWordFilter((list) => filterTab.fill(list));
+onJoin((j) => joinTab.fill(j));
 
 let isAdmin = false;
 let minimized = loadMinimized();

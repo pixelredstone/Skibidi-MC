@@ -1,11 +1,11 @@
 // Shared site data used by script.js, forums.js and admin.js.
 //   - site/settings : server address, Discord link, welcome text, read-only mode
 //   - site/forums   : the list of forums (order = display order)
+//   - site/join     : the "How to join" page (version, mod loader, modpack link, steps, mod list)
 //   - banned/<uid>  : members who are muted (can't post)
 import {
   doc,
   collection,
-  getDoc,
   getDocs,
   deleteDoc,
   onSnapshot,
@@ -29,9 +29,22 @@ export const DEFAULT_FORUMS = [
   { id: "off-topic", name: "Off-topic" },
 ];
 
+// Shown on the How to join page until the admin saves their own info in the Join tab.
+export const DEFAULT_JOIN = {
+  version: "",
+  loader: "Fabric",
+  modpackUrl: "",
+  steps:
+    "1. Install Minecraft Java Edition at the version shown above.\n" +
+    "2. Install the mod loader for that version.\n" +
+    "3. Download the mods listed below and put them in your mods folder.\n" +
+    "4. Add the server address in Multiplayer and join.",
+  mods: [], // each: { name, url, optional }
+};
+
 export const settingsRef = doc(db, "site", "settings");
 export const forumsRef = doc(db, "site", "forums");
-export const wordFilterRef = doc(db, "site", "wordfilter");
+export const joinRef = doc(db, "site", "join");
 
 // ---------- Settings ----------
 let settings = { ...DEFAULT_SETTINGS };
@@ -97,47 +110,55 @@ export function onForums(cb) {
   return () => forumListeners.delete(cb);
 }
 
-// ---------- Word filter ----------
-// The admin edits the list in the admin panel (Filter tab). It is stored as
-//   { words: ["word", ...], pattern: "word|other word" }
-// The Firestore rules read `pattern` and reject posts containing a listed word, so the
-// check can't be skipped. The browser runs the same check first to show a friendly message.
-let blockedWords = [];
-const wordFilterListeners = new Set();
+// ---------- How to join info ----------
+let join = DEFAULT_JOIN;
+let joinLoaded = false;
+const joinListeners = new Set();
 
-// Lowercase, keep only a-z and 0-9, everything else becomes a single space.
-// (The Firestore rules normalize text the same way.)
-export const normalizeText = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const isHttp = (u) => typeof u === "string" && /^https?:\/\//i.test(u);
 
-onSnapshot(
-  wordFilterRef,
-  (snap) => {
-    const list = snap.exists() && Array.isArray(snap.data().words) ? snap.data().words : [];
-    blockedWords = list.map(normalizeText).filter((w) => w.length >= 2);
-    wordFilterListeners.forEach((cb) => cb(blockedWords));
-  },
-  (err) => console.error(err)
-);
-
-export const getBlockedWords = () => blockedWords;
-
-export function onWordFilter(cb) {
-  wordFilterListeners.add(cb);
-  cb(blockedWords);
-  return () => wordFilterListeners.delete(cb);
+function cleanJoin(data) {
+  const d = data || {};
+  const text = (v, max) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+  const mods = Array.isArray(d.mods)
+    ? d.mods
+        .filter((m) => m && typeof m.name === "string" && m.name.trim())
+        .map((m) => ({
+          name: m.name.trim().slice(0, 60),
+          url: isHttp(m.url) ? m.url : "",
+          optional: !!m.optional,
+        }))
+    : [];
+  return {
+    version: text(d.version, 30),
+    loader: text(d.loader, 40),
+    modpackUrl: isHttp(d.modpackUrl) ? d.modpackUrl : "",
+    steps: typeof d.steps === "string" ? d.steps.slice(0, 1500) : DEFAULT_JOIN.steps,
+    mods,
+  };
 }
 
-// True if `text` contains a blocked word (whole words only, so "class" is fine if "ass" is blocked).
-// With { inside: true } a blocked word also counts inside other words (used for usernames).
-export function containsBlockedWord(text, { inside = false } = {}) {
-  if (!blockedWords.length) return false;
-  const norm = normalizeText(text);
-  if (inside) {
-    const squashed = norm.replace(/ /g, "");
-    return blockedWords.some((w) => squashed.includes(w.replace(/ /g, "")));
+onSnapshot(
+  joinRef,
+  (snap) => {
+    join = snap.exists() ? cleanJoin(snap.data()) : DEFAULT_JOIN;
+    joinLoaded = true;
+    joinListeners.forEach((cb) => cb(join));
+  },
+  (err) => {
+    console.error(err);
+    joinLoaded = true;
+    joinListeners.forEach((cb) => cb(join));
   }
-  const padded = ` ${norm} `;
-  return blockedWords.some((w) => padded.includes(` ${w} `));
+);
+
+export const getJoin = () => join;
+
+// Calls cb(join) once the info has loaded, then again on every change.
+export function onJoin(cb) {
+  joinListeners.add(cb);
+  if (joinLoaded) cb(join);
+  return () => joinListeners.delete(cb);
 }
 
 // ---------- Muted state of the signed-in member ----------
@@ -183,24 +204,27 @@ export function postingBlockReason(user) {
 }
 
 // ---------- Shared actions ----------
-// Removes a post's picture (stored in the "images" collection). Failures are ignored.
-export async function deleteImage(imageId) {
-  if (!imageId) return;
-  try {
-    await deleteDoc(doc(db, "images", imageId));
-  } catch (err) {
-    console.error(err);
-  }
+export async function deleteThread(id) {
+  const replies = await getDocs(collection(db, "threads", id, "replies"));
+  await Promise.all(replies.docs.map((r) => deleteDoc(r.ref)));
+  await deleteDoc(doc(db, "threads", id));
 }
 
-export async function deleteThread(id) {
-  const threadRef = doc(db, "threads", id);
-  const [thread, replies] = await Promise.all([getDoc(threadRef), getDocs(collection(db, "threads", id, "replies"))]);
-  const imageIds = [];
-  if (thread.exists() && thread.data().imageId) imageIds.push(thread.data().imageId);
-  replies.docs.forEach((r) => r.data().imageId && imageIds.push(r.data().imageId));
-
-  await Promise.all(replies.docs.map((r) => deleteDoc(r.ref)));
-  await deleteDoc(threadRef);
-  await Promise.all(imageIds.map(deleteImage));
+// Copies text to the clipboard. Returns true on success.
+export async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text); // needs HTTPS or localhost
+    return true;
+  } catch (err) {
+    // Fallback for older browsers / non-secure contexts
+    const temp = document.createElement("textarea");
+    temp.value = text;
+    temp.style.position = "fixed";
+    temp.style.opacity = "0";
+    document.body.appendChild(temp);
+    temp.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(temp);
+    return ok;
+  }
 }
