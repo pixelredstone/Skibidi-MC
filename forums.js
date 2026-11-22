@@ -30,6 +30,7 @@ import {
   onMutedChanged,
   postingBlockReason,
   deleteThread,
+  containsBlockedWord,
 } from "./site.js";
 
 let CATEGORIES = DEFAULT_FORUMS;
@@ -484,6 +485,12 @@ function buildForm({ withTitle, button, textPlaceholder, onSubmit, extraBlock })
     };
     if (title) values.title = title.value.trim().slice(0, 100);
     if (!values.name || !values.text || (title && !values.title)) return;
+
+    // Friendly message for the word filter (the Firestore rules enforce it too; the admin is exempt).
+    if (!loggedIn && containsBlockedWord([values.name, values.title, values.text].filter(Boolean).join(" "))) {
+      status.textContent = "Your post contains a word that isn't allowed.";
+      return;
+    }
 
     // Basic client-side rate limit: one post per 10 seconds.
     if (Date.now() - lastPost < 10000) {

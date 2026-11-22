@@ -3,6 +3,7 @@
 //   Banner   - announcement editor (type, link, expiry) + short history
 //   Join     - the How to join page (version, mod loader, modpack link, steps, mod list)
 //   Forums   - add / rename / reorder forums
+//   Filter   - blocked words for posts and usernames
 //   Members  - mute and unmute members
 //   Reports  - posts that members reported
 import {
@@ -24,7 +25,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { db, auth, isAdminUser } from "./firebase.js";
-import { settingsRef, forumsRef, joinRef, onSettings, onForums, onJoin, deleteThread, deleteImage } from "./site.js";
+import { settingsRef, forumsRef, joinRef, onSettings, onForums, onJoin, deleteThread, deleteImage, wordFilterRef } from "./site.js";
 
 const panel = document.getElementById("admin-panel");
 const expandBtn = document.getElementById("admin-minimized");
@@ -926,6 +927,81 @@ function buildReportsTab(tabButton) {
 }
 
 // ============================================================
+// Filter tab (blocked words)
+// ============================================================
+function buildFilterTab() {
+  const node = el("section", "admin-tab");
+
+  const words = el("textarea");
+  words.placeholder = "One blocked word or phrase per line";
+  words.rows = 8;
+  words.maxLength = 5000;
+  const note = el("p", "admin-note");
+  const saveBtn = button("Save filter");
+  const actions = el("div", "admin-actions");
+  actions.append(saveBtn);
+
+  node.append(
+    el(
+      "p",
+      "admin-note",
+      "Posts containing these words are rejected (whole words only, ignoring capitals and punctuation). " +
+        "Usernames are blocked if they contain a word anywhere inside, so avoid short words that appear in normal names. " +
+        "Letters, numbers and spaces only; you are never blocked yourself."
+    ),
+    words,
+    note,
+    actions
+  );
+
+  let dirty = false;
+  words.addEventListener("input", () => {
+    dirty = true;
+    note.textContent = "You have unsaved changes.";
+  });
+
+  // Lowercase, keep only a-z, 0-9 and single spaces, drop blanks and duplicates.
+  function cleanList(text) {
+    const seen = new Set();
+    for (const line of text.split("\n")) {
+      const w = line.toLowerCase().replace(/[^a-z0-9 ]+/g, "").replace(/\s+/g, " ").trim().slice(0, 30);
+      if (w) seen.add(w);
+    }
+    return [...seen].slice(0, 300);
+  }
+
+  saveBtn.addEventListener("click", async () => {
+    const list = cleanList(words.value);
+    saveBtn.disabled = true;
+    try {
+      await setDoc(wordFilterRef, { pattern: list.join("|") });
+      words.value = list.join("\n");
+      dirty = false;
+      note.textContent = "";
+      setStatus(list.length ? `Filter saved (${list.length} word${list.length === 1 ? "" : "s"}).` : "Filter cleared.");
+    } catch (err) {
+      console.error(err);
+      setStatus("Couldn't save. This account may not be the admin.");
+    } finally {
+      saveBtn.disabled = false;
+    }
+  });
+
+  // The filter list is public (the sign-up page needs it), so this can load right away.
+  onSnapshot(
+    wordFilterRef,
+    (snap) => {
+      if (dirty) return; // don't overwrite unsaved edits
+      const p = snap.exists() ? snap.data().pattern : "";
+      words.value = typeof p === "string" && p ? p.split("|").join("\n") : "";
+    },
+    (err) => console.error(err)
+  );
+
+  return { node };
+}
+
+// ============================================================
 // Panel shell
 // ============================================================
 function loadMinimized() {
@@ -959,6 +1035,7 @@ const settingsTab = buildSettingsTab();
 const bannerTab = buildBannerTab();
 const joinTab = buildJoinTab();
 const forumsTab = buildForumsTab();
+const filterTab = buildFilterTab();
 const membersTab = buildMembersTab();
 const reportsTab = buildReportsTab(reportsTabButton);
 
@@ -967,6 +1044,7 @@ const tabs = [
   ["banner", "Banner", bannerTab.node],
   ["join", "Join", joinTab.node],
   ["forums", "Forums", forumsTab.node],
+  ["filter", "Filter", filterTab.node],
   ["members", "Members", membersTab.node],
   ["reports", "Reports", reportsTab.node],
 ];
