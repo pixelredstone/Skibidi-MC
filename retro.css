@@ -1,0 +1,82 @@
+/* Classic 2000s message board theme. Loaded last; remove its <link> to undo. */
+:root {
+    color-scheme: light;
+    --bg: #e5e9f0;
+    --panel: #ffffff;
+    --panel-2: #dce6f4;
+    --fg: #101820;
+    --fg-dim: #46566b;
+    --fg-faint: #7b8aa0;
+    --border: #7f9cc4;
+    --amber: #8a5300;
+    --red: #b00000;
+    --purple: #5b2a9d;
+    --link: #0033aa;
+    --bar: linear-gradient(#6f97d0, #2b528f);
+    --font: Verdana, Tahoma, Geneva, sans-serif;
+}
+body, body.forum-page {
+    font-size: 13px;
+    background: repeating-linear-gradient(45deg, #32507a 0 4px, #2d4970 4px 8px);
+    padding: 12px;
+}
+body::after { display: none; }
+*, *::before, *::after { text-shadow: none !important; }
+a, .thread-link, a.mod-name, .gm-nav a { color: var(--link); text-decoration: underline; }
+a:hover, .thread-link:hover { color: #c00000; }
+
+.gm-header {
+    background: var(--bar);
+    border: 1px solid #16335f;
+    border-radius: 6px 6px 0 0;
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 12px;
+}
+.gm-header .gm-brand, .gm-header .gm-brand-sub, .gm-header .gm-nav a, .gm-header #account-bar { color: #fff; }
+.gm-brand { font: italic bold 24px "Trebuchet MS", sans-serif; }
+.gm-logo { background: #ffcc33; color: #16335f; border: 2px outset #ffe38a; }
+
+.forum-layout {
+    background: #fff;
+    border: 1px solid #16335f;
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 12px;
+    box-sizing: content-box;
+}
+.forum-heading, .join-section h2, .compose-head {
+    background: var(--bar);
+    color: #fff;
+    font-size: 14px;
+    padding: 7px 10px;
+    text-align: left;
+}
+.forum-heading::before, .join-page .forum-heading::before, .join-section h2::before { content: none; }
+.sidebar-list, .join-section { border: 1px solid var(--border); background: #f3f6fb; }
+.sidebar-link.active { background: var(--panel-2); color: var(--fg); font-weight: bold; }
+
+.thread-list, .reply-list { border: 1px solid var(--border); }
+.thread-row { background: #f7f9fd; border-bottom: 1px solid var(--border); }
+.thread-row:nth-child(even) { background: #e9eff9; }
+.thread-row:hover { background: #fff8d6; }
+.forum-post { background: #f7f9fd; border: 1px solid var(--border); }
+.forum-post-header { background: var(--panel-2); }
+
+button, .link-button, .forum-page button, .forum-page .compose-btn {
+    font-family: var(--font);
+    color: #101820;
+    background: linear-gradient(#fdfdfd, #cfd8e8);
+    border: 2px outset #dfe6f2;
+    border-radius: 3px;
+    text-decoration: none;
+}
+button:hover, .link-button:hover, .forum-page button:hover { color: #101820; background: #fff3bd; }
+button:active, .forum-page button:active { border-style: inset; }
+button::before, button::after, .link-button::before, .link-button::after { content: none !important; }
+input, textarea, select { border: 2px inset #cfd8e8 !important; background: #fff !important; color: #101820 !important; }
+
+@media (max-width: 760px) {
+    body, body.forum-page { padding: 4px; }
+    .forum-layout { box-sizing: border-box; }
+}
