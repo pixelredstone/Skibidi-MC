@@ -1042,7 +1042,6 @@ const reportsTab = buildReportsTab(reportsTabButton);
 const tabs = [
   ["settings", "Settings", settingsTab.node],
   ["banner", "Banner", bannerTab.node],
-  ["join", "Join", joinTab.node],
   ["forums", "Forums", forumsTab.node],
   ["filter", "Filter", filterTab.node],
   ["members", "Members", membersTab.node],
