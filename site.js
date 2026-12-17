@@ -86,7 +86,6 @@ onSnapshot(
   }
 );
 
-export const getForums = () => forums;
 
 export function onForums(cb) {
   forumListeners.add(cb);

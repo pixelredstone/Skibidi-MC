@@ -16,6 +16,35 @@ linkEl.rel = "noopener noreferrer";
 linkEl.hidden = true;
 banner.appendChild(linkEl);
 
+// Close button. Dismissals are remembered per announcement, so a new or edited banner shows again.
+const closeEl = document.createElement("button");
+closeEl.type = "button";
+closeEl.className = "announcement-close";
+closeEl.setAttribute("aria-label", "Dismiss announcement");
+closeEl.textContent = "\u00d7";
+banner.appendChild(closeEl);
+
+const DISMISS_KEY = "dismissedAnnouncement";
+const keyOf = (a) => [a.text, a.type, a.linkUrl, a.linkLabel, a.expiresAt ? a.expiresAt.toMillis() : ""].join("|");
+
+function isDismissed(a) {
+  try {
+    return localStorage.getItem(DISMISS_KEY) === keyOf(a);
+  } catch (e) {
+    return false;
+  }
+}
+
+closeEl.addEventListener("click", () => {
+  try {
+    if (current) localStorage.setItem(DISMISS_KEY, keyOf(current));
+  } catch (e) {
+    /* storage unavailable: the banner just hides until the next visit */
+  }
+  banner.hidden = true;
+  document.body.classList.remove("has-banner");
+});
+
 const TYPES = ["info", "warning", "event"];
 const MAX_TIMEOUT = 2 ** 31 - 1;
 
@@ -25,7 +54,7 @@ let timer;
 function render() {
   clearTimeout(timer);
   const expires = current && current.expiresAt ? current.expiresAt.toMillis() : null;
-  const active = current && current.text && (!expires || expires > Date.now());
+  const active = current && current.text && (!expires || expires > Date.now()) && !isDismissed(current);
 
   if (!active) {
     banner.hidden = true;

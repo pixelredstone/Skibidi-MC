@@ -106,7 +106,17 @@ html body .announcement,
 html body .forum-readonly { background: #fff3bd; color: #101820; border-color: #c9a227; }
 html body .announcement[data-type="warning"] { background: #ffe0c2; border-color: #c96a00; }
 html body .announcement[data-type="event"] { background: #ece0ff; border-color: #7a52b8; }
-html body .announcement #announcement-text::before { color: var(--fg-dim); }
+/* No [info] / [warning] / [event] label. */
+html body .announcement #announcement-text::before,
+html body .announcement[data-type] #announcement-text::before { content: none; }
+
+html body .announcement-close {
+    flex: none;
+    padding: 0 8px;
+    font-size: 18px;
+    line-height: 1.3;
+    margin-left: auto;
+}
 
 html body select option { background: #fff !important; color: #101820 !important; }
 

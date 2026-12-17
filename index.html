@@ -68,7 +68,17 @@
 
         <script type="module" src="forums.js"></script>
         <script type="module" src="announcements.js"></script>
-        <script type="module" src="admin.js"></script>
+        <script type="module">
+            // The admin panel is only downloaded once the admin signs in.
+            import { onUserChanged, isAdminUser } from "./firebase.js";
+            let loaded = false;
+            onUserChanged((user) => {
+                if (!loaded && isAdminUser(user)) {
+                    loaded = true;
+                    import("./admin.js");
+                }
+            });
+        </script>
         <script type="module" src="accounts.js"></script>
     </body>
 </html>
