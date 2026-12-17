@@ -118,3 +118,6 @@ html body .compose-head { color: #fff; }
 
 /* Admin status message (bottom left). Needs to outrank the rule in forums.css. */
 html body.forum-page .admin-corner > .admin-status { background: #fff3bd; color: #101820; border: 1px solid #c9a227; }
+
+/* Text selection: classic light blue with dark text. */
+html body ::selection { background: #b5d0f5; color: #101820; }
