@@ -34,12 +34,47 @@ service cloud.firestore {
       return isAdmin() || (signedIn() && !isMuted() && !readOnly());
     }
 
+    // ---------- word filter ----------
+    // The admin edits the list in the admin panel (Filter tab), which saves /site/wordfilter
+    // with a "pattern" like "word|other word". Nothing here needs editing to add or remove words.
+    function filterPattern() {
+      return exists(/databases/$(database)/documents/site/wordfilter)
+        ? get(/databases/$(database)/documents/site/wordfilter).data.get('pattern', '')
+        : '';
+    }
+
+    // Posts: lowercase, everything except a-z/0-9 becomes a single space, then look for a
+    // whole word (the text is padded with spaces so words at the start/end are found too).
+    function hasBlockedWord(s) {
+      let p = filterPattern();
+      return p.size() > 0
+        && (' ' + s.lower().replace('[^a-z0-9]+', ' ') + ' ').matches('.* (' + p + ') .*');
+    }
+
+    // Usernames: also blocked when the word appears inside a longer name.
+    function nameHasBlockedWord(s) {
+      let p = filterPattern();
+      return p.size() > 0
+        && s.lower().replace('[^a-z0-9]+', '').matches('.*(' + p + ').*');
+    }
+
     function validPost() {
       let d = request.resource.data;
       return d.uid == request.auth.uid
         && d.name is string && d.name.size() > 0 && d.name.size() <= 24
         && d.text is string && d.text.size() > 0 && d.text.size() <= 2000
-        && d.createdAt == request.time;
+        && d.createdAt == request.time
+        // Members can only post under their own username.
+        && (isAdmin()
+            || d.name == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.username)
+        && (isAdmin() || !hasBlockedWord(d.name + ' ' + d.text));
+    }
+
+    // A post may optionally point at a picture in /images (its document id).
+    function validImageId() {
+      let d = request.resource.data;
+      return !('imageId' in d.keys())
+        || (d.imageId is string && d.imageId.size() > 0 && d.imageId.size() <= 40);
     }
 
     // ---------- site content (settings, forums list, announcement) ----------
@@ -55,6 +90,9 @@ service cloud.firestore {
     // ---------- members ----------
     match /usernames/{name} {
       allow create: if signedIn()
+        && name.matches('^[a-z0-9_]{3,20}$')
+        && !name.matches('.*(admin|moderator).*')
+        && !nameHasBlockedWord(name)
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.keys().hasOnly(['uid', 'createdAt']);
     }
@@ -63,7 +101,12 @@ service cloud.firestore {
       allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
       allow create: if signedIn()
         && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['username', 'createdAt']);
+        && request.resource.data.keys().hasOnly(['username', 'createdAt'])
+        && request.resource.data.username is string
+        // Must be a username this account has claimed.
+        && existsAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username))
+        && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == uid
+        && !nameHasBlockedWord(request.resource.data.username);
     }
 
     // Muted members. Only the admin can change the list; a member can read their own entry.
@@ -78,26 +121,64 @@ service cloud.firestore {
 
       allow create: if canPost()
         && validPost()
-        && request.resource.data.keys().hasOnly(['category', 'title', 'name', 'text', 'uid', 'createdAt'])
+        && validImageId()
+        && request.resource.data.keys().hasOnly(['category', 'title', 'name', 'text', 'uid', 'imageId', 'createdAt'])
         && request.resource.data.category is string
         && request.resource.data.title is string
         && request.resource.data.title.size() > 0
-        && request.resource.data.title.size() <= 100;
+        && request.resource.data.title.size() <= 100
+        && (isAdmin() || !hasBlockedWord(request.resource.data.title));
 
-      // Pin, lock, move and delete are admin-only.
-      allow update, delete: if isAdmin();
+      // A member who posts a reply may bump the thread's reply count and "last reply" time,
+      // but only in the same batch as a brand-new reply of their own (checked with getAfter).
+      function validReplyBump() {
+        let d = request.resource.data;
+        let old = resource.data;
+        return d.diff(old).affectedKeys().hasOnly(['lastReplyAt', 'lastReplyId', 'replyCount'])
+          && !old.get('locked', false)
+          && d.lastReplyAt == request.time
+          && d.lastReplyId is string
+          && d.replyCount == old.get('replyCount', 0) + 1
+          && !exists(/databases/$(database)/documents/threads/$(threadId)/replies/$(d.lastReplyId))
+          && existsAfter(/databases/$(database)/documents/threads/$(threadId)/replies/$(d.lastReplyId))
+          && getAfter(/databases/$(database)/documents/threads/$(threadId)/replies/$(d.lastReplyId)).data.uid == request.auth.uid;
+      }
+
+      // Pin, lock, move and delete are admin-only. Members can only do the reply bump above.
+      allow update: if isAdmin() || (canPost() && validReplyBump());
+      allow delete: if isAdmin();
 
       match /replies/{replyId} {
         allow read: if true;
 
         allow create: if canPost()
           && validPost()
-          && request.resource.data.keys().hasOnly(['name', 'text', 'uid', 'createdAt'])
+          && validImageId()
+          && request.resource.data.keys().hasOnly(['name', 'text', 'uid', 'imageId', 'createdAt'])
           && (isAdmin()
               || !get(/databases/$(database)/documents/threads/$(threadId)).data.get('locked', false));
 
         allow delete: if isAdmin();
       }
+    }
+
+    // ---------- pictures attached to forum posts ----------
+    // Each picture is a resized JPEG stored as a data URL string (about 700,000 characters max).
+    match /images/{imageId} {
+      allow read: if true;
+
+      allow create: if canPost()
+        && request.resource.data.keys().hasOnly(['data', 'uid', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.data is string
+        && request.resource.data.data.size() > 0
+        && request.resource.data.data.size() <= 800000
+        && request.resource.data.data.matches('^data:image/.*')
+        && request.resource.data.createdAt == request.time;
+
+      // Pictures are removed together with their post, by the admin.
+      allow update: if false;
+      allow delete: if isAdmin();
     }
 
     // ---------- reports ----------
@@ -116,20 +197,6 @@ service cloud.firestore {
         && request.resource.data.excerpt.size() <= 200
         && request.resource.data.reason.size() <= 200
         && request.resource.data.createdAt == request.time;
-    }
-
-    // ---------- old shared comment section (comments.js) ----------
-    match /comments/{id} {
-      allow read: if true;
-      allow create: if !readOnly()
-        && request.resource.data.keys().hasOnly(['name', 'text', 'createdAt'])
-        && request.resource.data.name is string
-        && request.resource.data.name.size() > 0
-        && request.resource.data.name.size() <= 24
-        && request.resource.data.text is string
-        && request.resource.data.text.size() > 0
-        && request.resource.data.text.size() <= 500;
-      allow delete: if isAdmin();
     }
   }
 }
