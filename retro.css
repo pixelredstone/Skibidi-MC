@@ -80,3 +80,23 @@ input, textarea, select { border: 2px inset #cfd8e8 !important; background: #fff
     body, body.forum-page { padding: 4px; }
     .forum-layout { box-sizing: border-box; }
 }
+
+/* Hover and selected states: keep text readable on the light theme. */
+html body button:hover,
+html body .link-button:hover,
+html body .forum-page button:hover,
+html body.forum-page button:hover:not(:disabled),
+html body .admin-tabs .tab-btn.active {
+    color: #101820;
+    background: #fff3bd;
+    border-color: #c9a227;
+}
+html body.forum-page .sidebar-link:hover,
+html body.forum-page .sidebar-link:hover::before {
+    color: #101820;
+    background-color: #fff3bd;
+}
+html body a.mod-name:hover {
+    color: #c00000;
+    background: none;
+}
