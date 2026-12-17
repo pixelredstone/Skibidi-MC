@@ -100,3 +100,18 @@ html body a.mod-name:hover {
     color: #c00000;
     background: none;
 }
+
+/* Light versions of the old dark boxes. */
+html body .announcement,
+html body .forum-readonly { background: #fff3bd; color: #101820; border-color: #c9a227; }
+html body .announcement[data-type="warning"] { background: #ffe0c2; border-color: #c96a00; }
+html body .announcement[data-type="event"] { background: #ece0ff; border-color: #7a52b8; }
+html body .announcement #announcement-text::before { color: var(--fg-dim); }
+
+html body select option { background: #fff !important; color: #101820 !important; }
+
+html body .admin-row,
+html body .compose-card,
+html body .reply-box,
+html body .admin-corner > .admin-status { background: #f3f6fb; color: #101820; border-color: var(--border); }
+html body .compose-head { color: #fff; }
