@@ -25,7 +25,9 @@ closeEl.textContent = "\u00d7";
 banner.appendChild(closeEl);
 
 const DISMISS_KEY = "dismissedAnnouncement";
-const keyOf = (a) => [a.text, a.type, a.linkUrl, a.linkLabel, a.expiresAt ? a.expiresAt.toMillis() : ""].join("|");
+// updatedAt changes every time the admin publishes, so publishing again always shows the banner again.
+const millis = (t) => (t && t.toMillis ? t.toMillis() : "");
+const keyOf = (a) => [a.text, a.type, a.linkUrl, a.linkLabel, millis(a.expiresAt), millis(a.updatedAt)].join("|");
 
 function isDismissed(a) {
   try {
