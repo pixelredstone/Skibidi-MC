@@ -135,3 +135,14 @@ html body.forum-page .admin-corner > .admin-status { background: #fff3bd; color:
 
 /* Text selection: classic light blue with dark text. */
 html body ::selection { background: #b5d0f5; color: #101820; }
+
+/* Wide screens: park the admin panel in the empty space left of the forum. */
+@media (min-width: 1850px) {
+    html body.forum-page #admin-panel {
+        position: fixed;
+        top: 12px;
+        left: 16px;
+        width: clamp(320px, calc((100vw - 1130px) / 2 - 32px), 460px);
+        max-height: calc(100vh - 24px);
+    }
+}
