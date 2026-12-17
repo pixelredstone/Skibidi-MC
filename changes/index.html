@@ -3,13 +3,13 @@
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>How to join - Skibidi MC</title>
+        <title>Skibidi MC Forums</title>
         <link rel="icon" href="favicon.ico" />
         <link rel="stylesheet" href="styles.css" />
         <link rel="stylesheet" href="forums.css" />
         <link rel="stylesheet" href="retro.css" />
     </head>
-    <body class="forum-page join-page">
+    <body class="forum-page">
         <div id="announcement-banner" class="announcement" role="status" hidden>
             <span id="announcement-text"></span>
         </div>
@@ -27,11 +27,10 @@
             <a class="gm-brand" href="./" aria-label="Skibidi MC forums">
                 <span class="gm-logo">S</span>
                 <span>Skibidi MC</span>
-                <span class="gm-brand-sub">How to join</span>
+                <span class="gm-brand-sub">Forums</span>
             </a>
 
             <nav class="gm-nav" aria-label="Site links">
-                <a href="join.html">How to join</a>
                 <a id="discord-btn" href="https://discord.gg/SHN9REN8QU" target="_blank" rel="noopener noreferrer">Discord</a>
             </nav>
 
@@ -47,6 +46,7 @@
                     <input id="account-username" type="text" placeholder="Username or email" autocomplete="username" maxlength="60" required />
                     <input id="account-email" type="email" placeholder="Email" autocomplete="email" maxlength="100" hidden />
                     <input id="account-password" type="password" placeholder="Password" autocomplete="current-password" minlength="6" required />
+                    <input id="account-confirm" type="password" placeholder="Confirm password" autocomplete="new-password" minlength="6" hidden />
                     <p id="account-hint" class="account-hint" hidden></p>
                     <div class="admin-actions">
                         <button id="account-submit" class="small-btn" type="submit">Log in</button>
@@ -59,15 +59,26 @@
         </header>
 
         <div class="forum-layout">
+            <aside id="forum-sidebar" class="forum-sidebar" aria-label="Forum categories"></aside>
             <main class="forum-wrap">
-                <h1 class="forum-heading">How to join</h1>
-                <div id="join-view" class="join-view"></div>
+                <h1 id="forum-heading" class="forum-heading">Forums</h1>
+                <div id="forum-view"></div>
             </main>
         </div>
 
-        <script type="module" src="join.js"></script>
+        <script type="module" src="forums.js"></script>
         <script type="module" src="announcements.js"></script>
-        <script type="module" src="admin.js"></script>
+        <script type="module">
+            // The admin panel is only downloaded once the admin signs in.
+            import { onUserChanged, isAdminUser } from "./firebase.js";
+            let loaded = false;
+            onUserChanged((user) => {
+                if (!loaded && isAdminUser(user)) {
+                    loaded = true;
+                    import("./admin.js");
+                }
+            });
+        </script>
         <script type="module" src="accounts.js"></script>
     </body>
 </html>
