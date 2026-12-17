@@ -110,12 +110,16 @@ html body .announcement[data-type="event"] { background: #ece0ff; border-color: 
 html body .announcement #announcement-text::before,
 html body .announcement[data-type] #announcement-text::before { content: none; }
 
+/* Text stays centered; the close button sits on the right edge. */
+html body.forum-page .announcement { position: relative; padding: 12px 44px; }
 html body .announcement-close {
-    flex: none;
+    position: absolute;
+    right: 10px;
+    top: 50%;
+    transform: translateY(-50%);
     padding: 0 8px;
     font-size: 18px;
     line-height: 1.3;
-    margin-left: auto;
 }
 
 html body select option { background: #fff !important; color: #101820 !important; }
