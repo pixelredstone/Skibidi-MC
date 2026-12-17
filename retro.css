@@ -115,3 +115,6 @@ html body .compose-card,
 html body .reply-box,
 html body .admin-corner > .admin-status { background: #f3f6fb; color: #101820; border-color: var(--border); }
 html body .compose-head { color: #fff; }
+
+/* Admin status message (bottom left). Needs to outrank the rule in forums.css. */
+html body.forum-page .admin-corner > .admin-status { background: #fff3bd; color: #101820; border: 1px solid #c9a227; }
