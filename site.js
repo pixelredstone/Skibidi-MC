@@ -1,7 +1,6 @@
-// Shared site data used by script.js, forums.js and admin.js.
-//   - site/settings : server address, Discord link, welcome text, read-only mode
+// Shared site data used by forums.js and admin.js.
+//   - site/settings : Discord link, read-only mode
 //   - site/forums   : the list of forums (order = display order)
-//   - site/join     : the "How to join" page (version, mod loader, modpack link, steps, mod list)
 //   - banned/<uid>  : members who are muted (can't post)
 import {
   doc,
@@ -15,9 +14,7 @@ import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/f
 import { db, auth, isAdminUser } from "./firebase.js";
 
 export const DEFAULT_SETTINGS = {
-  serverAddress: "play.skibidimc.org",
   discordUrl: "https://discord.gg/SHN9REN8QU",
-  welcomeText: "Hello! Welcome to Skibidi MC",
   readOnly: false,
   readOnlyMessage: "",
 };
@@ -30,22 +27,8 @@ export const DEFAULT_FORUMS = [
   { id: "off-topic", name: "Off-topic" },
 ];
 
-// Shown on the How to join page until the admin saves their own info in the Join tab.
-export const DEFAULT_JOIN = {
-  version: "",
-  loader: "Fabric",
-  modpackUrl: "",
-  steps:
-    "1. Install Minecraft Java Edition at the version shown above.\n" +
-    "2. Install the mod loader for that version.\n" +
-    "3. Download the mods listed below and put them in your mods folder.\n" +
-    "4. Add the server address in Multiplayer and join.",
-  mods: [], // each: { name, url, optional }
-};
-
 export const settingsRef = doc(db, "site", "settings");
 export const forumsRef = doc(db, "site", "forums");
-export const joinRef = doc(db, "site", "join");
 
 // ---------- Settings ----------
 let settings = { ...DEFAULT_SETTINGS };
@@ -111,57 +94,6 @@ export function onForums(cb) {
   return () => forumListeners.delete(cb);
 }
 
-// ---------- How to join info ----------
-let join = DEFAULT_JOIN;
-let joinLoaded = false;
-const joinListeners = new Set();
-
-const isHttp = (u) => typeof u === "string" && /^https?:\/\//i.test(u);
-
-function cleanJoin(data) {
-  const d = data || {};
-  const text = (v, max) => (typeof v === "string" ? v.trim().slice(0, max) : "");
-  const mods = Array.isArray(d.mods)
-    ? d.mods
-        .filter((m) => m && typeof m.name === "string" && m.name.trim())
-        .map((m) => ({
-          name: m.name.trim().slice(0, 60),
-          url: isHttp(m.url) ? m.url : "",
-          optional: !!m.optional,
-        }))
-    : [];
-  return {
-    version: text(d.version, 30),
-    loader: text(d.loader, 40),
-    modpackUrl: isHttp(d.modpackUrl) ? d.modpackUrl : "",
-    steps: typeof d.steps === "string" ? d.steps.slice(0, 1500) : DEFAULT_JOIN.steps,
-    mods,
-  };
-}
-
-onSnapshot(
-  joinRef,
-  (snap) => {
-    join = snap.exists() ? cleanJoin(snap.data()) : DEFAULT_JOIN;
-    joinLoaded = true;
-    joinListeners.forEach((cb) => cb(join));
-  },
-  (err) => {
-    console.error(err);
-    joinLoaded = true;
-    joinListeners.forEach((cb) => cb(join));
-  }
-);
-
-export const getJoin = () => join;
-
-// Calls cb(join) once the info has loaded, then again on every change.
-export function onJoin(cb) {
-  joinListeners.add(cb);
-  if (joinLoaded) cb(join);
-  return () => joinListeners.delete(cb);
-}
-
 // ---------- Muted state of the signed-in member ----------
 let muted = false;
 let unsubMuted = null;
@@ -224,25 +156,6 @@ export async function deleteThread(id) {
   await Promise.all(replies.docs.map((r) => deleteDoc(r.ref)));
   await Promise.all(imageIds.map(deleteImage));
   await deleteDoc(doc(db, "threads", id));
-}
-
-// Copies text to the clipboard. Returns true on success.
-export async function copyText(text) {
-  try {
-    await navigator.clipboard.writeText(text); // needs HTTPS or localhost
-    return true;
-  } catch (err) {
-    // Fallback for older browsers / non-secure contexts
-    const temp = document.createElement("textarea");
-    temp.value = text;
-    temp.style.position = "fixed";
-    temp.style.opacity = "0";
-    document.body.appendChild(temp);
-    temp.select();
-    const ok = document.execCommand("copy");
-    document.body.removeChild(temp);
-    return ok;
-  }
 }
 
 // ---------- Word filter ----------

@@ -1,7 +1,6 @@
 // Admin panel (only visible to the admin account). Tabs:
-//   Settings - server address, Discord link, welcome text, read-only mode
+//   Settings - Discord link, read-only mode
 //   Banner   - announcement editor (type, link, expiry) + short history
-//   Join     - the How to join page (version, mod loader, modpack link, steps, mod list)
 //   Forums   - add / rename / reorder forums
 //   Filter   - blocked words for posts and usernames
 //   Members  - mute and unmute members
@@ -25,7 +24,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { db, auth, isAdminUser } from "./firebase.js";
-import { settingsRef, forumsRef, joinRef, onSettings, onForums, onJoin, deleteThread, deleteImage, wordFilterRef } from "./site.js";
+import { settingsRef, forumsRef, onSettings, onForums, deleteThread, deleteImage, wordFilterRef } from "./site.js";
 
 const panel = document.getElementById("admin-panel");
 const expandBtn = document.getElementById("admin-minimized");
@@ -99,9 +98,7 @@ const TYPE_LABELS = { info: "Info", warning: "Warning", event: "Event" };
 function buildSettingsTab() {
   const node = el("section", "admin-tab");
 
-  const address = inputEl("text", "play.example.org", 60);
   const discord = inputEl("url", "https://discord.gg/...", 200);
-  const welcome = inputEl("text", "Welcome text", 100);
   const saveBtn = button("Save settings");
 
   const readOnlyLabel = el("label", "admin-check");
@@ -111,21 +108,17 @@ function buildSettingsTab() {
   const readOnlyMsg = inputEl("text", "Message shown to members (optional)", 200);
 
   node.append(
-    field("Server address (copy button + player count)", address),
     field("Discord invite link", discord),
-    field("Welcome text", welcome),
     el("div", "admin-actions"),
     el("hr", "admin-sep"),
     readOnlyLabel,
     field("Read-only message", readOnlyMsg),
     el("p", "admin-note", "The read-only switch takes effect right away. You can still post while it's on.")
   );
-  node.children[3].append(saveBtn);
+  node.children[1].append(saveBtn);
 
   const pairs = [
-    [address, "serverAddress"],
     [discord, "discordUrl"],
-    [welcome, "welcomeText"],
     [readOnlyMsg, "readOnlyMessage"],
   ];
 
@@ -137,24 +130,14 @@ function buildSettingsTab() {
   }
 
   saveBtn.addEventListener("click", async () => {
-    const serverAddress = address.value.trim();
     const discordUrl = discord.value.trim();
-    const welcomeText = welcome.value.trim();
-    if (!/^[A-Za-z0-9.-]+(:\d{1,5})?$/.test(serverAddress)) {
-      setStatus("Server address should look like play.example.org (no spaces or https://).");
-      return;
-    }
     if (!/^https?:\/\//i.test(discordUrl)) {
       setStatus("The Discord link must start with https://");
       return;
     }
-    if (!welcomeText) {
-      setStatus("The welcome text can't be empty.");
-      return;
-    }
     saveBtn.disabled = true;
     try {
-      await setDoc(settingsRef, { serverAddress, discordUrl, welcomeText }, { merge: true });
+      await setDoc(settingsRef, { discordUrl }, { merge: true });
       setStatus("Settings saved.");
     } catch (err) {
       console.error(err);
@@ -563,185 +546,6 @@ function buildForumsTab() {
 }
 
 // ============================================================
-// Join tab (the How to join page)
-// ============================================================
-function buildJoinTab() {
-  const node = el("section", "admin-tab");
-
-  const version = inputEl("text", "1.21.1", 30);
-  const loader = inputEl("text", "Fabric 0.16.5", 40);
-  const modpackUrl = inputEl("url", "https://... (optional)", 300);
-  const steps = el("textarea");
-  steps.placeholder = "Instructions shown on the How to join page";
-  steps.maxLength = 1500;
-  steps.rows = 6;
-
-  const list = el("ul", "admin-list");
-  const note = el("p", "admin-note");
-  const saveBtn = button("Save join info");
-
-  const newName = inputEl("text", "Mod name", 60);
-  const newUrl = inputEl("url", "Download link (optional)", 300);
-  const addBtn = button("Add mod");
-  const addRow = el("div", "admin-row");
-  addRow.append(newName, newUrl, addBtn);
-
-  const actions = el("div", "admin-actions");
-  actions.append(saveBtn);
-
-  node.append(
-    el("p", "admin-note", "This fills the How to join page. Press Save and visitors see the change right away."),
-    field("Minecraft version", version),
-    field("Mod loader (name and version)", loader),
-    field("Modpack download link", modpackUrl),
-    field("Instructions", steps),
-    el("strong", null, "Mods"),
-    list,
-    el("strong", null, "Add a mod"),
-    addRow,
-    note,
-    actions
-  );
-
-  let draft = []; // { name, url, optional }
-  let dirty = false;
-
-  function markDirty(value) {
-    dirty = value;
-    note.textContent = dirty ? "You have unsaved changes." : "";
-  }
-
-  for (const input of [version, loader, modpackUrl, steps]) {
-    input.addEventListener("input", () => markDirty(true));
-  }
-
-  function render() {
-    list.textContent = "";
-    if (!draft.length) {
-      list.append(el("li", "admin-note", "No mods listed. Add the ones players need below."));
-      return;
-    }
-    draft.forEach((m, i) => {
-      const li = el("li", "admin-row");
-
-      const name = inputEl("text", "Mod name", 60);
-      name.value = m.name;
-      name.addEventListener("input", () => {
-        m.name = name.value;
-        markDirty(true);
-      });
-
-      const url = inputEl("url", "Download link (optional)", 300);
-      url.value = m.url;
-      url.addEventListener("input", () => {
-        m.url = url.value;
-        markDirty(true);
-      });
-
-      const optionalLabel = el("label", "admin-check admin-small-check");
-      const optional = el("input");
-      optional.type = "checkbox";
-      optional.checked = !!m.optional;
-      optional.addEventListener("change", () => {
-        m.optional = optional.checked;
-        markDirty(true);
-      });
-      optionalLabel.append(optional, el("span", null, "Optional"));
-
-      const up = button("↑", () => move(i, -1));
-      const down = button("↓", () => move(i, 1));
-      up.disabled = i === 0;
-      down.disabled = i === draft.length - 1;
-      up.title = "Move up";
-      down.title = "Move down";
-
-      const remove = button("✕", () => {
-        draft.splice(i, 1);
-        markDirty(true);
-        render();
-      });
-      remove.title = "Remove this mod";
-
-      li.append(name, url, optionalLabel, up, down, remove);
-      list.append(li);
-    });
-  }
-
-  function move(i, delta) {
-    const j = i + delta;
-    if (j < 0 || j >= draft.length) return;
-    [draft[i], draft[j]] = [draft[j], draft[i]];
-    markDirty(true);
-    render();
-  }
-
-  addBtn.addEventListener("click", () => {
-    const name = newName.value.trim();
-    if (!name) {
-      setStatus("Give the mod a name.");
-      return;
-    }
-    draft.push({ name, url: newUrl.value.trim(), optional: false });
-    newName.value = "";
-    newUrl.value = "";
-    markDirty(true);
-    render();
-  });
-
-  saveBtn.addEventListener("click", async () => {
-    const modpack = modpackUrl.value.trim();
-    if (modpack && !/^https?:\/\//i.test(modpack)) {
-      setStatus("The modpack link must start with https://");
-      return;
-    }
-    const mods = [];
-    for (const m of draft) {
-      const name = m.name.trim();
-      if (!name) {
-        setStatus("Every mod needs a name. Fill it in or remove the empty row.");
-        return;
-      }
-      const url = m.url.trim();
-      if (url && !/^https?:\/\//i.test(url)) {
-        setStatus(`The link for "${name}" must start with https://`);
-        return;
-      }
-      mods.push({ name, url, optional: !!m.optional });
-    }
-
-    saveBtn.disabled = true;
-    try {
-      await setDoc(joinRef, {
-        version: version.value.trim(),
-        loader: loader.value.trim(),
-        modpackUrl: modpack,
-        steps: steps.value.trim(),
-        mods,
-      });
-      markDirty(false);
-      setStatus("Join info saved.");
-    } catch (err) {
-      console.error(err);
-      setStatus("Couldn't save. This account may not be the admin.");
-    } finally {
-      saveBtn.disabled = false;
-    }
-  });
-
-  function fill(j) {
-    if (dirty) return; // don't overwrite unsaved edits
-    version.value = j.version;
-    loader.value = j.loader;
-    modpackUrl.value = j.modpackUrl;
-    steps.value = j.steps;
-    draft = j.mods.map((m) => ({ ...m }));
-    render();
-  }
-
-  return { node, fill };
-}
-
-// ============================================================
 // Members tab
 // ============================================================
 function buildMembersTab() {
@@ -1033,7 +837,6 @@ reportsTabButton.type = "button";
 
 const settingsTab = buildSettingsTab();
 const bannerTab = buildBannerTab();
-const joinTab = buildJoinTab();
 const forumsTab = buildForumsTab();
 const filterTab = buildFilterTab();
 const membersTab = buildMembersTab();
@@ -1081,7 +884,6 @@ showTab(tabs.some((t) => t[0] === savedTab) ? savedTab : "settings");
 // Settings and forums are public data, so these can be wired up right away.
 onSettings((s) => settingsTab.fill(s));
 onForums((f) => forumsTab.fill(f));
-onJoin((j) => joinTab.fill(j));
 
 let isAdmin = false;
 let minimized = loadMinimized();
