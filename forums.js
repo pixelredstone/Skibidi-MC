@@ -1,8 +1,8 @@
 // Forums: categories -> threads -> replies, stored in Firestore.
 // Routes (hash based, so it works as a single static page):
-//   forums.html            -> opens the first forum
-//   forums.html#/c/<id>    -> threads in one forum
-//   forums.html#/t/<id>    -> one thread with its replies
+//   index.html            -> opens the first forum
+//   index.html#/c/<id>    -> threads in one forum
+//   index.html#/t/<id>    -> one thread with its replies
 // The list of forums comes from the admin panel (site/forums in Firestore).
 import {
   collection,

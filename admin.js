@@ -897,7 +897,7 @@ function buildReportsTab(tabButton) {
       );
 
       const view = el("a", "small-btn link-button", "View");
-      view.href = `forums.html#/t/${encodeURIComponent(r.threadId)}`;
+      view.href = `index.html#/t/${encodeURIComponent(r.threadId)}`;
 
       const buttons = el("div", "admin-actions");
       buttons.append(view, button("Delete post", () => deletePost(r)));

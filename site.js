@@ -273,3 +273,9 @@ export function containsBlockedWord(text, { inside = false } = {}) {
     return false;
   }
 }
+
+// Keeps the header's Discord link in step with the admin panel.
+onSettings((s) => {
+  const link = document.getElementById("discord-btn");
+  if (link && /^https?:\/\//i.test(s.discordUrl)) link.href = s.discordUrl;
+});

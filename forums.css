@@ -797,3 +797,25 @@ a.mod-name:hover {
         margin-right: 12px;
     }
 }
+
+/* ---------- Header links ---------- */
+.gm-nav {
+    display: flex;
+    gap: 12px;
+    margin-left: 12px;
+    font-size: 14px;
+    white-space: nowrap;
+}
+.gm-nav a {
+    color: var(--fg);
+}
+@media (max-width: 480px) {
+    .gm-header {
+        flex-wrap: wrap;
+    }
+    .gm-nav {
+        order: 1;
+        width: 100%;
+        margin-left: 0;
+    }
+}
